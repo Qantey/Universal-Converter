@@ -1,0 +1,173 @@
+"""Loading and querying the data-driven conversion matrix.
+
+The matrix is the single source of truth for which conversions exist.
+It is stored as JSON (bundled at ``uc/data/conversions.json``) so that
+adding or changing conversions usually requires no code changes.
+"""
+
+from __future__ import annotations
+
+import importlib.resources
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from uc.backends import Backend
+from uc.errors import MatrixError
+
+
+@dataclass(frozen=True)
+class Conversion:
+    """A single from->to conversion entry."""
+
+    source_ext: str
+    target_ext: str
+    backend_name: str
+    args: tuple[str, ...]
+    lossy: bool | None
+    note: str
+
+
+def normalize_ext(value: str) -> str:
+    """Strip leading dots and lowercase an extension."""
+    return value.lstrip(".").strip().lower()
+
+
+@dataclass
+class Matrix:
+    """The parsed conversion matrix."""
+
+    schema: int
+    backends: dict[str, Backend]
+    conversions: dict[tuple[str, str], Conversion]
+
+    def find(self, source_ext: str, target_ext: str) -> Conversion | None:
+        return self.conversions.get((normalize_ext(source_ext), normalize_ext(target_ext)))
+
+    def targets_for(self, source_ext: str) -> list[str]:
+        key = normalize_ext(source_ext)
+        return sorted(to for (src, to) in self.conversions if src == key)
+
+    def sources_for(self, target_ext: str) -> list[str]:
+        key = normalize_ext(target_ext)
+        return sorted(src for (src, to) in self.conversions if to == key)
+
+    def all_conversions(self) -> list[Conversion]:
+        return [self.conversions[key] for key in sorted(self.conversions)]
+
+
+def _parse_backend(name: str, data: Any) -> Backend:
+    if not isinstance(data, dict):
+        raise MatrixError(f"backend '{name}' must be an object")
+    binaries = data.get("binaries")
+    if (
+        not isinstance(binaries, list)
+        or not binaries
+        or not all(isinstance(item, str) and item for item in binaries)
+    ):
+        raise MatrixError(f"backend '{name}' needs a non-empty 'binaries' list")
+    verify_args: tuple[str, ...] = ()
+    verify_contains = ""
+    verify = data.get("verify")
+    if verify is not None:
+        if not isinstance(verify, dict):
+            raise MatrixError(f"backend '{name}' 'verify' must be an object")
+        raw_args = verify.get("args", [])
+        contains = verify.get("contains", "")
+        if not isinstance(raw_args, list) or not all(isinstance(item, str) for item in raw_args):
+            raise MatrixError(f"backend '{name}' verify 'args' must be a list of strings")
+        if not isinstance(contains, str) or not contains:
+            raise MatrixError(f"backend '{name}' verify needs a non-empty 'contains' string")
+        verify_args = tuple(raw_args)
+        verify_contains = contains
+    return Backend(
+        name=name,
+        binaries=tuple(binaries),
+        label=str(data.get("label", name)),
+        install=str(data.get("install", "")),
+        verify_args=verify_args,
+        verify_contains=verify_contains,
+    )
+
+
+def _parse_conversion(data: Any, backends: dict[str, Backend]) -> Conversion:
+    if not isinstance(data, dict):
+        raise MatrixError(f"conversion entry must be an object, got {type(data).__name__}")
+    source = data.get("from")
+    target = data.get("to")
+    backend_name = data.get("backend")
+    args = data.get("args")
+    if not isinstance(source, str) or not isinstance(target, str):
+        raise MatrixError("conversion entry needs 'from' and 'to' string fields")
+    if not isinstance(backend_name, str) or backend_name not in backends:
+        raise MatrixError(
+            f"conversion {source}->{target} references unknown backend '{backend_name}'"
+        )
+    if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
+        raise MatrixError(f"conversion {source}->{target} needs an 'args' list of strings")
+    lossy = data.get("lossy")
+    if lossy is not None and not isinstance(lossy, bool):
+        raise MatrixError(f"conversion {source}->{target} 'lossy' must be true/false/null")
+    return Conversion(
+        source_ext=normalize_ext(source),
+        target_ext=normalize_ext(target),
+        backend_name=backend_name,
+        args=tuple(args),
+        lossy=lossy,
+        note=str(data.get("note", "")),
+    )
+
+
+def _build_matrix(data: Any, *, origin: str) -> Matrix:
+    if not isinstance(data, dict):
+        raise MatrixError(f"{origin}: top level must be an object")
+    raw_backends = data.get("backends")
+    raw_conversions = data.get("conversions")
+    if not isinstance(raw_backends, dict) or not isinstance(raw_conversions, list):
+        raise MatrixError(f"{origin}: needs 'backends' object and 'conversions' list")
+    schema = data.get("schema", 1)
+    if not isinstance(schema, int):
+        raise MatrixError(f"{origin}: 'schema' must be an integer")
+    backends = {
+        str(name): _parse_backend(str(name), payload) for name, payload in raw_backends.items()
+    }
+    conversions: dict[tuple[str, str], Conversion] = {}
+    for entry in raw_conversions:
+        conversion = _parse_conversion(entry, backends)
+        key = (conversion.source_ext, conversion.target_ext)
+        if key in conversions:
+            raise MatrixError(f"{origin}: duplicate conversion {key[0]}->{key[1]}")
+        conversions[key] = conversion
+    return Matrix(schema=schema, backends=backends, conversions=conversions)
+
+
+def load_matrix(path: Path) -> Matrix:
+    """Load a matrix from an explicit JSON file path."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise MatrixError(f"cannot read matrix file '{path}': {exc}") from exc
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise MatrixError(f"matrix file '{path}' is not valid JSON: {exc}") from exc
+    return _build_matrix(data, origin=str(path))
+
+
+def load_default_matrix() -> Matrix:
+    """Load the matrix bundled with the package."""
+    try:
+        text = (
+            importlib.resources.files("uc")
+            .joinpath("data")
+            .joinpath("conversions.json")
+            .read_text(encoding="utf-8")
+        )
+    except OSError as exc:
+        raise MatrixError(f"cannot read bundled matrix: {exc}") from exc
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise MatrixError(f"bundled matrix is not valid JSON: {exc}") from exc
+    return _build_matrix(data, origin="bundled matrix")
