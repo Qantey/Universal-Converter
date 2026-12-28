@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-28
+
+### Changed
+
+- **First 1.0 release.** Graduated the version from `0.6.x` to `1.0.0` and
+  the `Development Status` classifier from `3 - Alpha` to `4 - Beta`.
+  Functionality is identical to 0.6.1; this milestone marks the app as
+  complete for general use, distributed via the GitHub Release binaries
+  (Windows x64, macOS arm64, Linux x86_64).
+
 ## [0.6.1] - 2026-12-28
 
 ### Changed

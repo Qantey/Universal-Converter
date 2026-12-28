@@ -4,7 +4,7 @@ Cross-platform file converter for **Windows, macOS and Linux**. Conversions
 are defined in a data-driven matrix (JSON), not hardcoded — adding support
 for a new format pair is usually a data edit, not a code change.
 
-**Status:** v0.6.1. Headless-first CLI plus an optional Tkinter GUI
+**Status:** v1.0.0. Headless-first CLI plus an optional Tkinter GUI
 (dark grey + orange). Built-in converters handle common text/data/office
 jobs with **zero installs**, and Pillow (a core dependency) covers raster
 images (jpg/png/gif/webp/tiff/bmp/…); external tools (FFmpeg, ImageMagick,
