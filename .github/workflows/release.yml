@@ -17,21 +17,30 @@ jobs:
           - os: ubuntu-latest
             artifact: uc-linux-x86_64
             adddata: "src/uc/data:uc/data"
+            assetsdata: "src/uc/assets:uc/assets"
           - os: macos-latest
             artifact: uc-macos-arm64
             adddata: "src/uc/data:uc/data"
+            assetsdata: "src/uc/assets:uc/assets"
           - os: windows-latest
             artifact: uc-windows-x86_64.exe
             adddata: "src/uc/data;uc/data"
+            assetsdata: "src/uc/assets;uc/assets"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install PyInstaller
-        run: python -m pip install pyinstaller
+      - name: Install PyInstaller and GUI extras
+        run: python -m pip install pyinstaller tkinterdnd2
       - name: Build one-file binary
-        run: pyinstaller --onefile --name uc --paths src --add-data "${{ matrix.adddata }}" src/uc/__main__.py
+        run: >-
+          pyinstaller --onefile --name uc --paths src
+          --icon src/uc/assets/uc.ico
+          --add-data "${{ matrix.adddata }}"
+          --add-data "${{ matrix.assetsdata }}"
+          --collect-all tkinterdnd2
+          src/uc/__main__.py
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

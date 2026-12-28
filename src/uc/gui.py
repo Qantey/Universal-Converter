@@ -12,6 +12,7 @@ runtime unless the user explicitly installs a missing backend.
 from __future__ import annotations
 
 import functools
+import importlib.resources
 import queue
 import shlex
 import subprocess
@@ -32,6 +33,7 @@ from tkinter import (
     Label,
     LabelFrame,
     Listbox,
+    PhotoImage,
     Radiobutton,
     StringVar,
     Text,
@@ -42,6 +44,7 @@ from tkinter import (
     messagebox,
     ttk,
 )
+from typing import Any
 
 from uc import __version__
 from uc.backends import Backend
@@ -66,9 +69,10 @@ LOG_COLORS = {"info": FG, "warn": ORANGE, "error": RED, "dim": FG_DIM}
 class ConverterGUI:
     """Main application window."""
 
-    def __init__(self, root: Tk, matrix: Matrix) -> None:
+    def __init__(self, root: Tk, matrix: Matrix, drag_and_drop: bool = False) -> None:
         self.root = root
         self.matrix = matrix
+        self.drag_and_drop = drag_and_drop
         self.engine = Engine(matrix)
         self.files: list[Path] = []
         self.log_queue: queue.Queue[tuple[str, object]] = queue.Queue()
@@ -76,6 +80,7 @@ class ConverterGUI:
         self.worker: threading.Thread | None = None
         self._installing: set[str] = set()
         self._scan_result: dict[str, str | None] = {}
+        self._icon_photo: PhotoImage | None = None
 
         self.source_dir = StringVar(value="")
         self.target_dir = StringVar(value="")
@@ -84,6 +89,7 @@ class ConverterGUI:
 
         self._style()
         self._build()
+        self._apply_window_icon()
         self.root.after(100, self._poll_queue)
         self._scan_tools_async()
 
@@ -172,6 +178,14 @@ class ConverterGUI:
         )
         self.listbox.pack(fill=X, pady=(6, 0))
         self.listbox.bind("<<ListboxSelect>>", lambda _event: self._update_candidates())
+        if self.drag_and_drop:
+            self._register_dnd()
+        Label(
+            source_frame,
+            text="Drag & drop files here, or use Browse… / Add files…",
+            bg=BG,
+            fg=FG_DIM,
+        ).pack(anchor="w", pady=(4, 0))
 
         # Target ----------------------------------------------------------------
         target_frame = LabelFrame(root, text=" Target location ", bg=BG, fg=ORANGE, padx=8, pady=6)
@@ -585,6 +599,51 @@ class ConverterGUI:
         self.stop_event.set()
         self._log("dim", "Stop requested; finishing current file…")
 
+    # --- drag & drop ----------------------------------------------------------------
+
+    def _register_dnd(self) -> None:
+        from tkinterdnd2 import DND_FILES
+
+        # tkinterdnd2 injects these methods onto widgets at runtime.
+        self.listbox.drop_target_register(DND_FILES)  # type: ignore[attr-defined]
+        self.listbox.dnd_bind("<<Drop>>", self._on_drop)  # type: ignore[attr-defined]
+
+    def _on_drop(self, event: Any) -> None:
+        raw = getattr(event, "data", "")
+        if not raw:
+            return
+        existing = set(self.files)
+        added: list[Path] = []
+        for item in self.listbox.tk.splitlist(str(raw)):
+            path = Path(item)
+            if path.is_file() and path not in existing:
+                self.files.append(path)
+                existing.add(path)
+                added.append(path)
+        if not added:
+            return
+        if not self.source_dir.get():
+            self.source_dir.set(str(added[0].parent))
+        self._refresh_file_list()
+        added_set = set(added)
+        for index, path in enumerate(self.files):
+            if path in added_set:
+                self.listbox.selection_set(index)
+        self._log("info", f"Added {len(added)} file(s) via drag & drop.")
+
+    # --- window icon -------------------------------------------------------------------
+
+    def _apply_window_icon(self) -> None:
+        try:
+            ref = importlib.resources.files("uc").joinpath("assets").joinpath("uc.ppm")
+            with importlib.resources.as_file(ref) as tmp:
+                photo = PhotoImage(file=str(tmp))
+            self.root.iconphoto(True, photo)
+            # Keep a reference: Tk garbage-collects the icon otherwise.
+            self._icon_photo = photo
+        except Exception:
+            self._icon_photo = None
+
 
 def run_gui() -> int:
     """Create and run the GUI. Returns a process exit code."""
@@ -593,17 +652,31 @@ def run_gui() -> int:
     except UCError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return exc.exit_code
+    root: Tk | None = None
+    drag_and_drop = False
     try:
-        root = Tk()
-    except Exception as exc:  # tkinter.TclError and friends on headless systems
-        print(
-            f"error: cannot open a display for the GUI ({exc}). Use the CLI instead (uc --help).",
-            file=sys.stderr,
-        )
-        return 1
+        from tkinterdnd2 import TkinterDnD
+
+        root = TkinterDnD.Tk()
+        drag_and_drop = True
+    except ImportError:
+        root = None
+    except Exception:
+        root = None  # dnd root unusable (e.g. headless); fall back to plain Tk
+    if root is None:
+        try:
+            root = Tk()
+            drag_and_drop = False
+        except Exception as exc:  # tkinter.TclError and friends on headless systems
+            print(
+                f"error: cannot open a display for the GUI ({exc}). "
+                "Use the CLI instead (uc --help).",
+                file=sys.stderr,
+            )
+            return 1
     root.title(f"Universal Converter {__version__}")
     root.geometry("880x760")
     root.minsize(740, 580)
-    ConverterGUI(root, matrix)
+    ConverterGUI(root, matrix, drag_and_drop=drag_and_drop)
     root.mainloop()
     return 0

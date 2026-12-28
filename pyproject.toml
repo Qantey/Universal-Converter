@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "universal-converter"
-version = "0.3.0"
+version = "0.4.0"
 description = "Cross-platform file converter driven by a data-defined conversion matrix"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -27,6 +27,8 @@ classifiers = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0", "ruff>=0.5", "mypy>=1.10"]
+# Optional: enables drag & drop in the GUI. The release exes bundle it.
+dnd = ["tkinterdnd2>=0.4"]
 
 [project.scripts]
 uc = "uc.cli:main"
@@ -38,7 +40,7 @@ Repository = "https://github.com/Qantey/Universal-Converter"
 where = ["src"]
 
 [tool.setuptools.package-data]
-uc = ["data/*.json"]
+uc = ["data/*.json", "assets/*"]
 
 [tool.ruff]
 line-length = 100
@@ -53,6 +55,10 @@ python_version = "3.10"
 strict = true
 mypy_path = "src"
 files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["tkinterdnd2.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

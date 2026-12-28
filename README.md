@@ -37,9 +37,12 @@ system install needed.
 uc gui
 ```
 
-A Tkinter window (dark grey + orange) with:
+A Tkinter window (dark grey + orange, with the app icon) featuring:
 
-- **Source** — browse a folder or add individual files; multi-select in the list
+- **Source** — browse a folder, add individual files, or **drag & drop files
+  right onto the list** (drag & drop uses the optional `tkinterdnd2`
+  package; it is bundled in the release exes. For source installs:
+  `pip install ".[dnd]"`. Without it, Browse/Add still work.)
 - **Target location** — where converted files are written (defaults to next to sources)
 - **Target format** — dropdown of valid targets for the selected files; you can
   also type any extension
