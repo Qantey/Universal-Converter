@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+### Added
+
+- `uc capabilities`: single machine-readable JSON document (version,
+  modes, exit codes, backend availability + install commands, format
+  families, full conversion matrix) for agents and scripts.
+- `uc mcp`: Model Context Protocol server over stdio (JSON-RPC 2.0)
+  exposing four tools — `convert`, `list_conversions`, `check_tools`,
+  `capabilities` — so MCP-capable AI agents can use the converter
+  directly. Backend installation is deliberately not exposed as a tool.
+- `llms.txt` at the repo root: compact LLM/agent-oriented overview.
+- `.kilo/command/add-conversion.md` and `.kilo/command/verify.md`:
+  agent workflows for common maintenance tasks.
+- PyPI publish workflow (trusted publishing/OIDC) alongside the binary
+  release workflow; requires one-time PyPI-side setup (see workflow
+  comments).
+
+### Changed
+
+- AGENTS.md documents the agent surfaces (`capabilities` JSON, MCP tool
+  schemas, `--json` shapes, exit codes) as stable contracts.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

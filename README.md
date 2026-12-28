@@ -87,6 +87,42 @@ Modes:
 Exit codes: `0` success, `1` conversion/input problem, `2` backend not
 installed, `3` conversion failed, `4` matrix error.
 
+## AI agent integration
+
+The app is designed to be consumed by AI agents, not just humans:
+
+**MCP server** — `uc mcp` runs a Model Context Protocol server over stdio
+(newline-delimited JSON-RPC 2.0). Any MCP-capable agent gets four tools:
+`convert`, `list_conversions`, `check_tools`, `capabilities`. Client
+config (Claude Desktop, Kilo, etc.):
+
+```json
+{
+  "mcpServers": {
+    "universal-converter": {
+      "command": "uc",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+**One-shot discovery** — `uc capabilities` prints a single JSON document
+with version, modes, exit codes, backend availability + install commands,
+format families, and the complete conversion matrix. Ideal for an agent
+deciding what it can do on this machine.
+
+**Scriptable everywhere** — every data-emitting command supports `--json`;
+exit codes are stable; conversions are pure data (JSON matrix), so agents
+can extend the app by editing data instead of code.
+
+`llms.txt` in the repo root gives LLMs a compact overview, and
+`.kilo/command/` ships agent workflows (`add-conversion`, `verify`).
+
+Note: installing a missing backend is deliberately *not* an MCP tool —
+it requires human confirmation outside the agent loop (`uc install` or
+the GUI button, which always asks first).
+
 ## Install
 
 From source (requires Python 3.10+):

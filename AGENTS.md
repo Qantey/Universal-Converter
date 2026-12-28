@@ -36,16 +36,28 @@ Windows/macOS/Linux x Python 3.11-3.13.
 
 ```
 src/uc/
-├── cli.py        argparse CLI: convert / list / tools / install / gui / version
-├── engine.py     resolves (from,to) -> matrix entry -> backend -> command -> run;
-│                 modes (speed/lossless), warnings, best_effort()
-├── gui.py        Tkinter GUI (dark grey + orange); thin view over the engine
-├── matrix.py     loads/validates/queries conversions.json (conversions + families)
-├── backends.py   Backend dataclass; portable tools dir -> PATH detection, verify,
-│                 per-platform install commands
-├── errors.py     UCError hierarchy with exit codes (0-4)
+├── cli.py          argparse CLI: convert / list / tools / install / gui /
+│                   capabilities / mcp / version
+├── engine.py       resolves (from,to) -> matrix entry -> backend -> command -> run;
+│                   modes (speed/lossless), warnings, best_effort()
+├── gui.py          Tkinter GUI (dark grey + orange); thin view over the engine
+├── mcp.py          Model Context Protocol stdio server (JSON-RPC 2.0) for AI agents
+├── capabilities.py machine-readable capabilities document (agents/scripts)
+├── matrix.py       loads/validates/queries conversions.json (conversions + families)
+├── backends.py     Backend dataclass; portable tools dir -> PATH detection, verify,
+│                   per-platform install commands
+├── errors.py       UCError hierarchy with exit codes (0-4)
 └── data/conversions.json   THE conversion matrix (edit this, usually not code)
 ```
+
+Agent surfaces (keep these stable — external agents depend on them):
+`uc capabilities` JSON shape, `uc mcp` tool names/schemas, `--json` output
+shapes, and exit codes. Changing any of them is a breaking change: bump
+the minor version and note it in CHANGELOG.md.
+
+`.kilo/command/add-conversion.md` and `.kilo/command/verify.md` are
+agent workflows for common maintenance tasks; follow them when acting
+as a coding agent on this repo.
 
 - Adding a conversion: **edit the JSON only**.
 - Adding a backend: JSON `backends` entry; only touch `backends.py` if a

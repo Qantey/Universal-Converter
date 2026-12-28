@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 from uc import __version__
+from uc.capabilities import build_capabilities
 from uc.engine import MODES, ConversionResult, Engine, Runner
 from uc.errors import InputNotFound, UCError
 from uc.matrix import Matrix, load_default_matrix, load_matrix, normalize_ext
@@ -92,6 +93,19 @@ def cmd_gui(args: argparse.Namespace, runner: Runner | None) -> int:
         )
         return 1
     return run_gui()
+
+
+def cmd_capabilities(args: argparse.Namespace, runner: Runner | None) -> int:
+    matrix = _load_matrix(args)
+    print(json.dumps(build_capabilities(matrix), ensure_ascii=False))
+    return 0
+
+
+def cmd_mcp(args: argparse.Namespace, runner: Runner | None) -> int:
+    from uc.mcp import run_mcp
+
+    matrix = _load_matrix(args)
+    return run_mcp(matrix)
 
 
 def cmd_list(args: argparse.Namespace, runner: Runner | None) -> int:
@@ -198,6 +212,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_gui = sub.add_parser("gui", help="launch the graphical interface")
     p_gui.set_defaults(func=cmd_gui)
+
+    p_capabilities = sub.add_parser(
+        "capabilities",
+        help="print a machine-readable capabilities document (for agents/scripts)",
+    )
+    p_capabilities.add_argument("--matrix", help="path to a custom conversion matrix JSON file")
+    p_capabilities.set_defaults(func=cmd_capabilities)
+
+    p_mcp = sub.add_parser(
+        "mcp",
+        help="run a Model Context Protocol (MCP) server over stdio for AI agents",
+    )
+    p_mcp.add_argument("--matrix", help="path to a custom conversion matrix JSON file")
+    p_mcp.set_defaults(func=cmd_mcp)
 
     p_list = sub.add_parser("list", help="list available conversions")
     p_list.add_argument("--from", dest="from_ext", help="filter by source extension")

@@ -1,0 +1,67 @@
+# Universal Converter
+
+> Cross-platform file converter for Windows, macOS and Linux. Headless-first
+> CLI (`uc`) plus an optional Tkinter GUI (dark grey + orange). Conversions
+> are data, not code: a JSON matrix is the single source of truth.
+> Converts using locally installed tools (FFmpeg, ImageMagick, Pandoc,
+> LibreOffice, Calibre). Works fully offline; the only network use is an
+> explicit, user-confirmed install of a missing backend.
+
+## Key facts for LLMs and agents
+
+- Repository: https://github.com/Qantey/Universal-Converter
+- Language: Python >= 3.10, stdlib only at runtime
+- Install: `pip install universal-converter` (once published) or from source:
+  `pip install .`
+- CLI entry: `uc` (also `python -m uc`)
+- GUI entry: `uc gui` (requires tkinter)
+- Conversion matrix: `src/uc/data/conversions.json` — edit this to add
+  conversions; no code changes needed. Override at runtime with
+  `--matrix <file>` or env `UC_MATRIX`.
+- Machine-readable discovery: `uc capabilities --json` (one document with
+  version, modes, exit codes, backend availability + install commands,
+  format families, full conversion matrix)
+- MCP server: `uc mcp` — Model Context Protocol over stdio
+  (newline-delimited JSON-RPC 2.0, protocolVersion 2024-11-05).
+  Tools: `convert`, `list_conversions`, `check_tools`, `capabilities`.
+- Every data-emitting command supports `--json`.
+- Stable exit codes: 0 success, 1 not found/invalid input, 2 backend not
+  installed, 3 conversion failed, 4 matrix error.
+- Conversion modes: `speed` (default; tries lossless stream-copy remux
+  first) and `lossless` (warns on lossy targets; never blocks).
+- Unknown format pairs are never silently blocked: best-effort conversion
+  via format families (`--best-effort` CLI flag / `best_effort` MCP arg).
+
+## CLI quick reference
+
+```
+uc convert <input> <output> [--mode speed|lossless] [--best-effort] [--dry-run] [--json]
+uc list [--from EXT] [--to EXT] [--json]
+uc tools [--json]
+uc capabilities            # always JSON
+uc install <backend>       # winget/brew/apt; asks nothing on CLI, GUI confirms
+uc gui
+uc mcp                     # MCP stdio server for AI agents
+uc version
+```
+
+## MCP client configuration
+
+```json
+{
+  "mcpServers": {
+    "universal-converter": {
+      "command": "uc",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+## Documentation map
+
+- `README.md` — user-facing docs (install, usage, GUI, matrix format)
+- `AGENTS.md` — coding-agent guide (architecture, conventions, gotchas)
+- `CHANGELOG.md` — release history (Keep a Changelog style)
+- `.kilo/command/add-conversion.md` — agent workflow for adding conversions
+- `.kilo/command/verify.md` — agent workflow for full verification

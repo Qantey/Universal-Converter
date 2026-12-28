@@ -1,0 +1,45 @@
+name: Publish to PyPI
+
+# One-time setup required (owner only):
+# 1. Create the project on pypi.org (name: universal-converter — check availability first).
+# 2. Under Manage -> Trusted Publishers, add this repository + workflow
+#    (pypi/publish.yml on Qantey/Universal-Converter) with environment "pypi".
+# Until then, tags build the distributions as artifacts but do not publish.
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    name: Build distributions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tooling
+        run: python -m pip install build
+      - name: Build sdist + wheel
+        run: python -m build
+      - name: Upload distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    name: Publish to PyPI (trusted publishing)
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
