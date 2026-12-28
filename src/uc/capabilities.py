@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from uc import __version__
+from uc import __version__, native
 from uc.engine import MODES
 from uc.matrix import Matrix
 
@@ -52,6 +52,14 @@ def build_capabilities(matrix: Matrix) -> dict[str, Any]:
         "exit_codes": EXIT_CODES,
         "placeholders": PLACEHOLDERS,
         "backends": backend_status(matrix),
+        "native": {
+            "pairs": [list(pair) for pair in native.native_pairs()],
+            "note": (
+                "Built-in zero-dependency fallback conversions; used "
+                "automatically (with a warning) when the dedicated backend "
+                "is missing or a pair is not in the matrix."
+            ),
+        },
         "families": {
             name: {
                 "backend": family.backend_name,

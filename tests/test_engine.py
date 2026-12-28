@@ -204,3 +204,65 @@ def test_convert_without_best_effort_raises(matrix: Matrix, tmp_path: Path) -> N
     source.write_bytes(b"x")
     with pytest.raises(ConversionNotFound):
         Engine(matrix).convert(source, tmp_path / "photo.zzz")
+
+
+def _patch_native(monkeypatch: pytest.MonkeyPatch, payload: bytes = b"native") -> None:
+    monkeypatch.setattr("uc.native.has", lambda source_ext, target_ext: True)
+
+    def fake_convert(source: Path, target: Path, source_ext: str, target_ext: str) -> None:
+        target.write_bytes(payload)
+
+    monkeypatch.setattr("uc.native.native_convert", fake_convert)
+
+
+def test_backend_missing_falls_back_to_native(
+    matrix: Matrix, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_native(monkeypatch)
+    source = tmp_path / "a.ggg"
+    source.write_bytes(b"x")
+    target = tmp_path / "a.hhh"
+    result = Engine(matrix).convert(source, target)
+    assert result.ok
+    assert result.native
+    assert result.backend == "native"
+    assert target.read_bytes() == b"native"
+    assert any("not installed" in warning for warning in result.warnings)
+    assert any("built-in" in warning.lower() for warning in result.warnings)
+
+
+def test_allow_native_false_raises_backend_unavailable(
+    matrix: Matrix, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_native(monkeypatch)
+    source = tmp_path / "a.ggg"
+    source.write_bytes(b"x")
+    with pytest.raises(BackendUnavailable):
+        Engine(matrix).convert(source, tmp_path / "a.hhh", allow_native=False)
+
+
+def test_matrix_miss_uses_native(
+    matrix: Matrix, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_native(monkeypatch)
+    source = tmp_path / "a.aaa"
+    source.write_bytes(b"x")
+    target = tmp_path / "a.zzz"
+    result = Engine(matrix).convert(source, target)  # allow_best_effort defaults False
+    assert result.ok
+    assert result.native
+    assert target.read_bytes() == b"native"
+
+
+def test_best_effort_backend_missing_falls_back_to_native(
+    matrix: Matrix, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("uc.backends.shutil.which", lambda *_args, **_kwargs: None)
+    _patch_native(monkeypatch)
+    source = tmp_path / "a.aaa"
+    source.write_bytes(b"x")
+    target = tmp_path / "a.zzz"
+    result = Engine(matrix).convert(source, target, allow_best_effort=True)
+    assert result.ok
+    assert result.native
+    assert target.read_bytes() == b"native"

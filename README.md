@@ -4,10 +4,11 @@ Cross-platform file converter for **Windows, macOS and Linux**. Conversions
 are defined in a data-driven matrix (JSON), not hardcoded — adding support
 for a new format pair is usually a data edit, not a code change.
 
-**Status:** v0.2.0. Headless-first CLI plus an optional Tkinter GUI
-(dark grey + orange). Fully functional offline once the conversion tools
-are present; the only network use is an explicit, confirmed install of a
-missing backend.
+**Status:** v0.5.0. Headless-first CLI plus an optional Tkinter GUI
+(dark grey + orange). Built-in converters handle common text/data/office
+jobs with **zero installs**; external tools (FFmpeg, ImageMagick, Pandoc,
+…) are used when present and offered for install when missing. The only
+network use is an explicit, confirmed install.
 
 ![CI](https://github.com/Qantey/Universal-Converter/actions/workflows/ci.yml/badge.svg)
 
@@ -30,6 +31,15 @@ Backends are detected in this order: a portable `tools/` folder next to
 the app (or `UC_TOOLS_DIR`), then the system PATH. Drop the tool binaries
 into `tools/` and the app is **fully self-contained and offline** — no
 system install needed.
+
+### Built-in fallbacks (no tools required)
+
+Even with **nothing installed**, `uc` converts common jobs with built-in,
+pure-stdlib fallbacks: plain text (txt/md/html), data (csv/json/tsv/xml),
+basic office (xlsx→csv, docx→txt/md/html, pptx→txt, csv→xlsx, txt→docx)
+and png↔bmp. These run automatically when a backend is missing or a pair
+isn't in the matrix — slower than a dedicated tool, but something always
+works offline. `uc convert --no-native` forces the external-tool path.
 
 ## GUI
 
@@ -56,6 +66,10 @@ A Tkinter window (dark grey + orange, with the app icon) featuring:
 Unrecognized conversions (e.g. `jpg → xyz`) are **never silently blocked**:
 the GUI lists them and asks whether to attempt them best-effort via the
 source format's tool family. The CLI equivalent is `--best-effort`.
+
+When a batch needs a tool that isn't installed and isn't covered by a
+built-in converter, the GUI offers to install it first and then continues
+the batch automatically; declining still converts everything else.
 
 Requires tkinter (bundled with Python on Windows/macOS; on Debian/Ubuntu:
 `sudo apt install python3-tk`). The CLI works without it.

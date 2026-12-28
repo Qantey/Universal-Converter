@@ -38,7 +38,12 @@ def cmd_convert(args: argparse.Namespace, runner: Runner | None) -> int:
     if not source.exists():
         raise InputNotFound(f"input file not found: {source}")
     result = engine.convert(
-        source, target, mode=args.mode, dry_run=args.dry_run, allow_best_effort=args.best_effort
+        source,
+        target,
+        mode=args.mode,
+        dry_run=args.dry_run,
+        allow_best_effort=args.best_effort,
+        allow_native=not args.no_native,
     )
     if args.json:
         print(json.dumps(result.to_dict(), ensure_ascii=False))
@@ -195,6 +200,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="if no predefined conversion exists, attempt a generic one via the "
         "source format's tool family (warns; results may be imperfect)",
+    )
+    p_convert.add_argument(
+        "--no-native",
+        action="store_true",
+        help="disable built-in fallback conversions; require an external backend "
+        "even when only the basic built-in conversion would work",
     )
     p_convert.add_argument("--matrix", help="path to a custom conversion matrix JSON file")
     p_convert.add_argument(

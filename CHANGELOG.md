@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Built-in **native fallback converters** (`src/uc/native.py`): pure-stdlib
+  conversions for text (txt/md/html), data (csv/json/tsv/xml), office basics
+  (xlsx→csv, docx→txt/md/html, pptx→txt, csv→xlsx, txt→docx) and png↔bmp.
+  Used automatically when a backend is missing or a pair is absent from the
+  matrix, so a conversion always works offline — even if slower.
+- The engine now resolves in this order: matrix entry with an available
+  backend → built-in native converter → family best-effort → native for
+  unknown pairs. Results (and `--json`) report `native: true` when the
+  built-in path ran, with a warning noting the fallback.
+- GUI: when a batch needs tools that are missing (and not covered by a
+  built-in converter), it offers to install them first, then continues the
+  batch automatically. Declining still converts everything else.
+
+### Changed
+
+- `uc convert` gained `--no-native` to disable the built-in fallback (force
+  the external-tool path). `uc capabilities` now includes a `native` section
+  listing the built-in pairs.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

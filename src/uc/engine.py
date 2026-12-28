@@ -35,6 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from uc import native
 from uc.errors import (
     BackendUnavailable,
     ConversionFailed,
@@ -43,6 +44,7 @@ from uc.errors import (
     UnsupportedFile,
 )
 from uc.matrix import Matrix
+from uc.native import NATIVE_WARNING
 
 Runner = Callable[[list[str], int], "subprocess.CompletedProcess[str]"]
 
@@ -69,6 +71,7 @@ class ConversionResult:
     backend: str
     mode: str = SPEED
     best_effort: bool = False
+    native: bool = False
     command: list[str] | None = None
     duration_ms: int | None = None
     error: str | None = None
@@ -84,6 +87,7 @@ class ConversionResult:
             "backend": self.backend,
             "mode": self.mode,
             "best_effort": self.best_effort,
+            "native": self.native,
             "command": self.command,
             "duration_ms": self.duration_ms,
             "error": self.error,
@@ -180,6 +184,7 @@ class Engine:
         mode: str = SPEED,
         dry_run: bool = False,
         allow_best_effort: bool = False,
+        allow_native: bool = True,
     ) -> ConversionResult:
         if mode not in MODES:
             raise UCError(f"Unknown mode '{mode}'. Expected one of: {', '.join(MODES)}")
@@ -187,8 +192,33 @@ class Engine:
 
         conversion = self.matrix.find(source_ext, target_ext)
         if conversion is None:
-            if allow_best_effort and not dry_run:
-                return self.best_effort(source, target, mode=mode)
+            if not dry_run:
+                if allow_best_effort:
+                    try:
+                        return self.best_effort(source, target, mode=mode)
+                    except BackendUnavailable:
+                        if allow_native and native.has(source_ext, target_ext):
+                            return self._native_convert(
+                                source,
+                                target,
+                                source_ext,
+                                target_ext,
+                                mode,
+                                note=(
+                                    f"No predefined .{source_ext} -> .{target_ext} conversion "
+                                    "and the format family backend is not installed."
+                                ),
+                            )
+                        raise
+                if allow_native and native.has(source_ext, target_ext):
+                    return self._native_convert(
+                        source,
+                        target,
+                        source_ext,
+                        target_ext,
+                        mode,
+                        note=f"No predefined .{source_ext} -> .{target_ext} conversion.",
+                    )
             raise ConversionNotFound(source_ext, target_ext, self.matrix.targets_for(source_ext))
 
         backend = self.matrix.backends[conversion.backend_name]
@@ -196,6 +226,18 @@ class Engine:
         if binary is None:
             if dry_run:
                 binary = backend.binaries[0]
+            elif allow_native and native.has(source_ext, target_ext):
+                return self._native_convert(
+                    source,
+                    target,
+                    source_ext,
+                    target_ext,
+                    mode,
+                    note=(
+                        f"{backend.label} is not installed, so the dedicated "
+                        f".{source_ext} -> .{target_ext} conversion is unavailable."
+                    ),
+                )
             else:
                 raise BackendUnavailable(backend.name, backend.label, backend.install)
 
@@ -247,6 +289,34 @@ class Engine:
                     warnings=self._warnings(mode, conversion.lossy, False, source_ext, target_ext),
                 )
         raise ConversionFailed(last_command, last_returncode, last_error or "")
+
+    def _native_convert(
+        self,
+        source: Path,
+        target: Path,
+        source_ext: str,
+        target_ext: str,
+        mode: str,
+        *,
+        note: str,
+    ) -> ConversionResult:
+        """Run a built-in fallback conversion (no external tools)."""
+        target.parent.mkdir(parents=True, exist_ok=True)
+        start = time.monotonic()
+        native.native_convert(source, target, source_ext, target_ext)
+        duration_ms = int((time.monotonic() - start) * 1000)
+        return ConversionResult(
+            ok=True,
+            input=source,
+            output=target,
+            source_ext=source_ext,
+            target_ext=target_ext,
+            backend="native",
+            mode=mode,
+            native=True,
+            duration_ms=duration_ms,
+            warnings=[note, NATIVE_WARNING],
+        )
 
     def best_effort(self, source: Path, target: Path, *, mode: str = SPEED) -> ConversionResult:
         """Attempt a conversion with no matrix entry, via the source format family."""

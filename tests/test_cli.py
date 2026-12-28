@@ -19,7 +19,7 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
 def test_list_json(matrix_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["list", "--matrix", str(matrix_path), "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["count"] == 7
+    assert payload["count"] == 8
     pairs = {(c["from"], c["to"]) for c in payload["conversions"]}
     assert ("aaa", "bbb") in pairs
 
@@ -156,3 +156,52 @@ def test_install_unknown_backend(matrix_path: Path, capsys: pytest.CaptureFixtur
     code = main(["install", "--matrix", str(matrix_path), "nosuchbackend"])
     assert code == 1
     assert "Unknown backend" in capsys.readouterr().err
+
+
+def test_convert_native_fallback_cli(
+    matrix_path: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("uc.native.has", lambda source_ext, target_ext: True)
+
+    def fake_convert(source: Path, target: Path, source_ext: str, target_ext: str) -> None:
+        target.write_bytes(b"native")
+
+    monkeypatch.setattr("uc.native.native_convert", fake_convert)
+    source = tmp_path / "in.ggg"
+    source.write_bytes(b"x")
+    target = tmp_path / "out" / "t.hhh"
+    code = main(["convert", "--matrix", str(matrix_path), "--json", str(source), str(target)])
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["native"] is True
+    assert payload["backend"] == "native"
+
+
+def test_convert_no_native_cli(
+    matrix_path: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Even with native coverage available, --no-native must fail hard.
+    monkeypatch.setattr("uc.native.has", lambda source_ext, target_ext: True)
+    source = tmp_path / "in.ggg"
+    source.write_bytes(b"x")
+    code = main(
+        [
+            "convert",
+            "--matrix",
+            str(matrix_path),
+            "--no-native",
+            "--json",
+            str(source),
+            str(tmp_path / "out" / "t.hhh"),
+        ]
+    )
+    assert code == 2
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False

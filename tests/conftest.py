@@ -49,6 +49,17 @@ TEST_MATRIX_DATA: dict[str, object] = {
                 "linux": "linux-installer-cmd",
             },
         },
+        "installable": {
+            "label": "Test installable",
+            "binaries": [sys.executable],
+            "install": "n/a",
+            "verify": {"args": ["--version"], "contains": "PYTHON-XYZ-ZZZ-NEVER-MATCHES"},
+            "installer": {
+                "windows": "python -c pass",
+                "macos": "python -c pass",
+                "linux": "python -c pass",
+            },
+        },
     },
     "conversions": [
         {
@@ -106,6 +117,14 @@ TEST_MATRIX_DATA: dict[str, object] = {
             "args": ["-c", "copy", "{input}", "{output}"],
             "lossy": None,
             "note": "already a remux entry; speed mode must not retry",
+        },
+        {
+            "from": "qqq",
+            "to": "rrr",
+            "backend": "installable",
+            "args": ["-c", COPY_SCRIPT, "{input}", "{output}"],
+            "lossy": None,
+            "note": "backend never verifies; installer is a harmless no-op",
         },
     ],
     "families": {

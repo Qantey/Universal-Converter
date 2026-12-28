@@ -46,7 +46,7 @@ from tkinter import (
 )
 from typing import Any
 
-from uc import __version__
+from uc import __version__, native
 from uc.backends import Backend
 from uc.engine import LOSSLESS, SPEED, Engine
 from uc.errors import UCError
@@ -80,6 +80,7 @@ class ConverterGUI:
         self.worker: threading.Thread | None = None
         self._installing: set[str] = set()
         self._scan_result: dict[str, str | None] = {}
+        self._pending_batch: tuple[list[tuple[Path, Path, bool]], str, str] | None = None
         self._icon_photo: PhotoImage | None = None
 
         self.source_dir = StringVar(value="")
@@ -217,7 +218,7 @@ class ConverterGUI:
         row.pack(fill=X)
         Label(row, text="to", bg=BG, fg=FG).pack(side=LEFT, padx=(0, 6))
         self.combo = ttk.Combobox(
-            row, textvariable=self.target_ext, values=[], width=14, state="readonly"
+            row, textvariable=self.target_ext, values=[], width=14, state="normal"
         )
         self.combo.pack(side=LEFT, padx=(0, 16))
         Label(row, text="Focus:", bg=BG, fg=FG).pack(side=LEFT, padx=(0, 6))
@@ -295,6 +296,12 @@ class ConverterGUI:
                 elif kind == "__batch_done__":
                     self.convert_button.configure(state="normal")
                     self.stop_button.configure(state=DISABLED)
+                elif kind == "__start_pending_batch__":
+                    pending = self._pending_batch
+                    self._pending_batch = None
+                    if pending is not None:
+                        plan, mode, target_ext = pending
+                        self._start_batch(plan, mode, target_ext)
                 else:
                     self.log.configure(state="normal")
                     self.log.insert(END, str(payload) + "\n", kind)
@@ -446,18 +453,25 @@ class ConverterGUI:
         ):
             return
         self._installing.add(backend.name)
-        self._log("dim", f"Installing {backend.label}: {command}")
+        threading.Thread(target=self._install_worker, args=(backend,), daemon=True).start()
 
-        def run() -> None:
-            try:
-                completed = subprocess.run(
-                    shlex.split(command), capture_output=True, text=True, timeout=1800
-                )
-            except (OSError, subprocess.SubprocessError) as exc:
-                self._log("error", f"Install failed: {exc}")
-                self._installing.discard(backend.name)
-                self.log_queue.put(("__tools_rescan__", ""))
-                return
+    def _install_worker(self, backend: Backend) -> None:
+        """Run a backend installer (no dialog); logs, rescans, and updates
+        the cached availability when done."""
+        command = backend.install_command() or ""
+        if not command:
+            self._log("error", f"No installer command for {backend.label} on this platform.")
+            self._installing.discard(backend.name)
+            self.log_queue.put(("__tools_rescan__", ""))
+            return
+        self._log("dim", f"Installing {backend.label}: {command}")
+        try:
+            completed = subprocess.run(
+                shlex.split(command), capture_output=True, text=True, timeout=1800
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            self._log("error", f"Install failed: {exc}")
+        else:
             tail = (completed.stderr or completed.stdout or "").strip()
             if completed.returncode == 0:
                 self._log("info", f"{backend.label} installed successfully.")
@@ -469,10 +483,10 @@ class ConverterGUI:
                 )
                 if tail:
                     self._log("dim", tail[-1500:])
+        finally:
             self._installing.discard(backend.name)
+            self._scan_result[backend.name] = backend.find_binary()
             self.log_queue.put(("__tools_rescan__", ""))
-
-        threading.Thread(target=run, daemon=True).start()
 
     # --- conversion ---------------------------------------------------------------------------
 
@@ -480,8 +494,11 @@ class ConverterGUI:
         if self.worker and self.worker.is_alive():
             return
         selected = self._selected_paths()
+        if not selected and self.files:
+            selected = list(self.files)
+            self._log("dim", f"No selection; converting all {len(selected)} listed file(s).")
         if not selected:
-            messagebox.showwarning("No files", "Select at least one file in the source list.")
+            messagebox.showwarning("No files", "Add or drop files into the source list first.")
             return
         target_ext = self.target_ext.get().strip().lstrip(".").lower()
         if not target_ext:
@@ -542,6 +559,28 @@ class ConverterGUI:
             return
 
         mode = self.mode_var.get()
+        missing = self._missing_backends_for_plan(plan)
+        if missing:
+            lines = "\n".join(
+                f"  • {backend.label}: " + ", ".join(pairs[:4]) + ("…" if len(pairs) > 4 else "")
+                for backend, pairs in missing
+            )
+            install = messagebox.askyesno(
+                "Install missing tools?",
+                "These conversions need tools that are not installed:\n\n"
+                f"{lines}\n\n"
+                "Install them now? (requires an internet connection)\n"
+                "Choosing No converts everything else; built-in basic "
+                "conversions are used where available.",
+            )
+            if install:
+                self._pending_batch = (plan, mode, target_ext)
+                self._log("dim", "Installing missing tools, then continuing the batch…")
+                self._install_missing_then_batch(missing)
+                return
+        self._start_batch(plan, mode, target_ext)
+
+    def _start_batch(self, plan: list[tuple[Path, Path, bool]], mode: str, target_ext: str) -> None:
         if mode == LOSSLESS:
             selected_exts = {p.suffix.lstrip(".").lower() for p, _t, _b in plan}
             lossy_targets = sorted(
@@ -557,13 +596,50 @@ class ConverterGUI:
                     "Lossless focus with lossy targets in this batch: "
                     + ", ".join(f".{e}" for e in lossy_targets),
                 )
-
         self.stop_event.clear()
         self.convert_button.configure(state=DISABLED)
         self.stop_button.configure(state="normal")
         self._log("info", f"Starting batch: {len(plan)} file(s), mode={mode}, target=.{target_ext}")
         self.worker = threading.Thread(target=self._run_batch, args=(plan, mode), daemon=True)
         self.worker.start()
+
+    def _missing_backends_for_plan(
+        self, plan: list[tuple[Path, Path, bool]]
+    ) -> list[tuple[Backend, list[str]]]:
+        """Backends the plan needs that are neither installed nor covered by
+        a built-in conversion, and that have an installer on this platform."""
+        missing: dict[str, tuple[Backend, list[str]]] = {}
+        for source, target, best_effort in plan:
+            source_ext = source.suffix.lstrip(".").lower()
+            target_ext = target.suffix.lstrip(".").lower()
+            if native.has(source_ext, target_ext):
+                continue  # built-in fallback covers it; nothing to install
+            conversion = self.matrix.find(source_ext, target_ext)
+            backend_name: str | None = conversion.backend_name if conversion else None
+            if backend_name is None and best_effort:
+                family = self.matrix.family_for_extension(source_ext)
+                backend_name = family.backend_name if family else None
+            if backend_name is None:
+                continue
+            backend = self.matrix.backends[backend_name]
+            if backend.install_command() is None:
+                continue  # no installer here; per-file errors will guide
+            if backend_name in self._scan_result:
+                available = self._scan_result[backend_name] is not None
+            else:
+                available = backend.find_binary() is not None
+            if not available:
+                _first, pairs = missing.setdefault(backend_name, (backend, []))
+                pairs.append(f"{source.name} → .{target_ext}")
+        return [(backend, pairs) for backend, pairs in missing.values()]
+
+    def _install_missing_then_batch(self, missing: list[tuple[Backend, list[str]]]) -> None:
+        def run_all() -> None:
+            for backend, _pairs in missing:
+                self._install_worker(backend)
+            self.log_queue.put(("__start_pending_batch__", ""))
+
+        threading.Thread(target=run_all, daemon=True).start()
 
     def _run_batch(self, plan: list[tuple[Path, Path, bool]], mode: str) -> None:
         converted = 0
@@ -584,7 +660,12 @@ class ConverterGUI:
                 self._log("error", f"{source.name}: {exc}")
                 continue
             converted += 1
-            suffix = ", best-effort" if result.best_effort else ""
+            if result.best_effort:
+                suffix = ", best-effort"
+            elif result.native:
+                suffix = ", built-in"
+            else:
+                suffix = ""
             self._log(
                 "info",
                 f"{source.name} -> {target.name}  [{result.backend}, "
@@ -604,9 +685,13 @@ class ConverterGUI:
     def _register_dnd(self) -> None:
         from tkinterdnd2 import DND_FILES
 
-        # tkinterdnd2 injects these methods onto widgets at runtime.
-        self.listbox.drop_target_register(DND_FILES)  # type: ignore[attr-defined]
-        self.listbox.dnd_bind("<<Drop>>", self._on_drop)  # type: ignore[attr-defined]
+        # Register on the whole window AND the listbox so drops land
+        # regardless of where the user releases. tkinterdnd2 injects these
+        # methods onto widgets at runtime.
+        widgets: list[Any] = [self.root, self.listbox]
+        for widget in widgets:
+            widget.drop_target_register(DND_FILES)
+            widget.dnd_bind("<<Drop>>", self._on_drop)
 
     def _on_drop(self, event: Any) -> None:
         raw = getattr(event, "data", "")
@@ -614,13 +699,30 @@ class ConverterGUI:
             return
         existing = set(self.files)
         added: list[Path] = []
+        folder_count = 0
         for item in self.listbox.tk.splitlist(str(raw)):
             path = Path(item)
-            if path.is_file() and path not in existing:
-                self.files.append(path)
-                existing.add(path)
-                added.append(path)
+            try:
+                if path.is_dir():
+                    folder_count += 1
+                    children = sorted(path.iterdir())
+                elif path.is_file():
+                    children = [path]
+                else:
+                    children = []
+            except OSError:
+                children = []
+            for child in children:
+                if child.is_file() and child not in existing:
+                    self.files.append(child)
+                    existing.add(child)
+                    added.append(child)
         if not added:
+            self._log(
+                "warn",
+                "Nothing added from the drop (only files and folders are "
+                "accepted; duplicates are skipped).",
+            )
             return
         if not self.source_dir.get():
             self.source_dir.set(str(added[0].parent))
@@ -629,7 +731,8 @@ class ConverterGUI:
         for index, path in enumerate(self.files):
             if path in added_set:
                 self.listbox.selection_set(index)
-        self._log("info", f"Added {len(added)} file(s) via drag & drop.")
+        folders_note = f" ({folder_count} folder(s) expanded)" if folder_count else ""
+        self._log("info", f"Added {len(added)} file(s) via drag & drop{folders_note}.")
 
     # --- window icon -------------------------------------------------------------------
 
