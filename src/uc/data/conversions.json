@@ -4,28 +4,76 @@
     "ffmpeg": {
       "label": "FFmpeg",
       "binaries": ["ffmpeg"],
+      "speed_remux": ["-y", "-i", "{input}", "-c", "copy", "{output}"],
+      "installer": {
+        "windows": "winget install Gyan.FFmpeg",
+        "macos": "brew install ffmpeg",
+        "linux": "apt install ffmpeg"
+      },
       "install": "Windows: winget install Gyan.FFmpeg | macOS: brew install ffmpeg | Linux: apt install ffmpeg"
     },
     "imagemagick": {
       "label": "ImageMagick",
       "binaries": ["magick", "convert"],
       "verify": {"args": ["--version"], "contains": "ImageMagick"},
+      "installer": {
+        "windows": "winget install ImageMagick.ImageMagick",
+        "macos": "brew install imagemagick",
+        "linux": "apt install imagemagick"
+      },
       "install": "Windows: winget install ImageMagick.ImageMagick | macOS: brew install imagemagick | Linux: apt install imagemagick"
     },
     "pandoc": {
       "label": "Pandoc",
       "binaries": ["pandoc"],
+      "installer": {
+        "windows": "winget install JohnMacFarlane.Pandoc",
+        "macos": "brew install pandoc",
+        "linux": "apt install pandoc"
+      },
       "install": "Windows: winget install JohnMacFarlane.Pandoc | macOS: brew install pandoc | Linux: apt install pandoc"
     },
     "libreoffice": {
       "label": "LibreOffice",
       "binaries": ["soffice", "libreoffice"],
+      "installer": {
+        "windows": "winget install TheDocumentFoundation.LibreOffice",
+        "macos": "brew install --cask libreoffice",
+        "linux": "apt install libreoffice"
+      },
       "install": "Windows: winget install TheDocumentFoundation.LibreOffice | macOS: brew install --cask libreoffice | Linux: apt install libreoffice"
     },
     "calibre": {
       "label": "Calibre",
       "binaries": ["ebook-convert"],
+      "installer": {
+        "windows": "winget install Calibre.Calibre",
+        "macos": "brew install --cask calibre",
+        "linux": "apt install calibre"
+      },
       "install": "Windows: winget install Calibre.Calibre | macOS: brew install --cask calibre | Linux: apt install calibre"
+    }
+  },
+  "families": {
+    "image": {
+      "backend": "imagemagick",
+      "args": ["{input}", "{output}"],
+      "extensions": ["jpg", "jpeg", "png", "gif", "bmp", "tiff", "tif", "webp", "heic", "heif", "avif", "ico", "icns", "tga", "jp2", "jxl", "dds", "ppm", "pgm", "pbm", "psd", "xcf", "dcm"]
+    },
+    "audio": {
+      "backend": "ffmpeg",
+      "args": ["-y", "-i", "{input}", "{output}"],
+      "extensions": ["mp3", "wav", "flac", "ogg", "opus", "m4a", "aac", "wma", "aiff", "aif", "amr", "mka", "ac3", "dsf", "dff", "ape", "wv", "mid", "midi"]
+    },
+    "video": {
+      "backend": "ffmpeg",
+      "args": ["-y", "-i", "{input}", "{output}"],
+      "extensions": ["mp4", "mkv", "avi", "mov", "wmv", "webm", "flv", "mpg", "mpeg", "m1v", "m2v", "3gp", "3g2", "vob", "ts", "m2ts", "mts", "m4v", "ogv"]
+    },
+    "document": {
+      "backend": "pandoc",
+      "args": ["{input}", "-o", "{output}"],
+      "extensions": ["md", "markdown", "txt", "html", "htm", "xhtml", "docx", "doc", "odt", "rtf", "tex", "rst", "adoc"]
     }
   },
   "conversions": [

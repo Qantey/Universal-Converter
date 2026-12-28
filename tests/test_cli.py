@@ -19,7 +19,7 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
 def test_list_json(matrix_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["list", "--matrix", str(matrix_path), "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
-    assert payload["count"] == 4
+    assert payload["count"] == 7
     pairs = {(c["from"], c["to"]) for c in payload["conversions"]}
     assert ("aaa", "bbb") in pairs
 
@@ -102,3 +102,57 @@ def test_convert_dry_run(
     out = capsys.readouterr().out
     assert out.startswith("Would run:")
     assert not target.exists()
+
+
+def test_convert_lossless_warns_on_lossy(
+    matrix_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "in.mmm"
+    source.write_bytes(b"x")
+    target = tmp_path / "out" / "target.nnn"
+    code = main(
+        [
+            "convert",
+            "--matrix",
+            str(matrix_path),
+            "--mode",
+            "lossless",
+            "--json",
+            str(source),
+            str(target),
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["warnings"]
+
+
+def test_convert_best_effort_cli(
+    matrix_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "in.aaa"
+    source.write_bytes(b"data")
+    target = tmp_path / "out" / "target.zzz"
+    code = main(
+        [
+            "convert",
+            "--matrix",
+            str(matrix_path),
+            "--best-effort",
+            "--json",
+            str(source),
+            str(target),
+        ]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["best_effort"] is True
+    assert target.read_bytes() == b"data"
+
+
+def test_install_unknown_backend(matrix_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["install", "--matrix", str(matrix_path), "nosuchbackend"])
+    assert code == 1
+    assert "Unknown backend" in capsys.readouterr().err

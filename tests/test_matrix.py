@@ -47,6 +47,54 @@ def test_backend_verify_fields_parsed(matrix) -> None:
     assert matrix.backends["copy"].verify_contains == ""
 
 
+def test_family_lookup(matrix) -> None:
+    family = matrix.family_for_extension("aaa")
+    assert family is not None
+    assert family.name == "testfam"
+    assert matrix.family_for_extension(".AAA") is not None
+    assert matrix.family_for_extension("zzz") is None
+
+
+def test_default_matrix_families() -> None:
+    matrix = load_default_matrix()
+    assert matrix.family_for_extension("jpg") is not None
+    assert matrix.family_for_extension("jpg").name == "image"
+    assert matrix.family_for_extension("mp4").name == "video"
+    assert matrix.family_for_extension("mp3").name == "audio"
+    assert matrix.family_for_extension("md").name == "document"
+
+
+def test_family_with_unknown_backend_raises(tmp_path: Path) -> None:
+    data = {
+        "schema": 1,
+        "backends": {},
+        "conversions": [],
+        "families": {
+            "bad": {"backend": "ghost", "args": [], "extensions": ["x"]},
+        },
+    }
+    path = tmp_path / "m.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(MatrixError):
+        load_matrix(path)
+
+
+def test_duplicate_extension_across_families_raises(tmp_path: Path) -> None:
+    data = {
+        "schema": 1,
+        "backends": {"copy": {"binaries": ["x"]}},
+        "conversions": [],
+        "families": {
+            "one": {"backend": "copy", "args": [], "extensions": ["dup"]},
+            "two": {"backend": "copy", "args": [], "extensions": ["dup"]},
+        },
+    }
+    path = tmp_path / "m.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(MatrixError):
+        load_matrix(path)
+
+
 def test_missing_file_raises(tmp_path: Path) -> None:
     with pytest.raises(MatrixError):
         load_matrix(tmp_path / "nope.json")

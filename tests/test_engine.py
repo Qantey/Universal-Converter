@@ -7,14 +7,28 @@ from pathlib import Path
 
 import pytest
 
-from uc.engine import Engine
+from uc.engine import LOSSLESS, SPEED, Engine
 from uc.errors import (
     BackendUnavailable,
     ConversionFailed,
     ConversionNotFound,
+    UCError,
     UnsupportedFile,
 )
 from uc.matrix import Matrix
+
+
+def _recording_runner(record: list[list[str]], *, fail_option: str | None = None):
+    """Fake runner that records commands; optionally fails on a marker option."""
+
+    def runner(command: list[str], timeout: int) -> subprocess.CompletedProcess[str]:
+        record.append(list(command))
+        if fail_option is not None and fail_option in command:
+            return subprocess.CompletedProcess(command, 2, "", "fake failure")
+        Path(command[-1]).write_bytes(b"out")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    return runner
 
 
 def test_convert_end_to_end(matrix: Matrix, tmp_path: Path) -> None:
@@ -104,3 +118,89 @@ def test_timeout_maps_to_failure(matrix: Matrix, tmp_path: Path) -> None:
     engine = Engine(matrix, runner=raiser)
     with pytest.raises(ConversionFailed):
         engine.convert(source, tmp_path / "a.ddd")
+
+
+def test_unknown_mode_raises(matrix: Matrix, tmp_path: Path) -> None:
+    source = tmp_path / "a.aaa"
+    source.write_bytes(b"x")
+    with pytest.raises(UCError):
+        Engine(matrix).convert(source, tmp_path / "a.bbb", mode="turbo")
+
+
+def test_speed_mode_tries_remux_first_then_fallback(matrix: Matrix, tmp_path: Path) -> None:
+    record: list[list[str]] = []
+    source = tmp_path / "video.iii"
+    source.write_bytes(b"x")
+    target = tmp_path / "video.jjj"
+    engine = Engine(matrix, runner=_recording_runner(record, fail_option="--bogus-remux-option"))
+    result = engine.convert(source, target, mode=SPEED)
+    assert result.ok
+    assert len(record) == 2
+    assert "--bogus-remux-option" in record[0]
+    assert "--bogus-remux-option" not in record[1]
+    assert result.command == record[1]
+
+
+def test_speed_mode_skips_remux_when_entry_already_remuxes(matrix: Matrix, tmp_path: Path) -> None:
+    record: list[list[str]] = []
+    source = tmp_path / "video.ooo"
+    source.write_bytes(b"x")
+    target = tmp_path / "video.ppp"
+    engine = Engine(matrix, runner=_recording_runner(record))
+    result = engine.convert(source, target, mode=SPEED)
+    assert result.ok
+    assert len(record) == 1
+    assert "copy" in record[0]
+
+
+def test_lossless_mode_warns_on_lossy_target(matrix: Matrix, tmp_path: Path) -> None:
+    source = tmp_path / "a.mmm"
+    source.write_bytes(b"x")
+    target = tmp_path / "a.nnn"
+    result = Engine(matrix).convert(source, target, mode=LOSSLESS)
+    assert result.ok
+    assert any("lossy" in w for w in result.warnings)
+
+
+def test_lossless_mode_no_warning_on_non_lossy(matrix: Matrix, tmp_path: Path) -> None:
+    source = tmp_path / "a.aaa"
+    source.write_bytes(b"x")
+    target = tmp_path / "a.bbb"
+    result = Engine(matrix).convert(source, target, mode=LOSSLESS)
+    assert result.ok
+    assert result.warnings == []
+
+
+def test_best_effort_uses_family(matrix: Matrix, tmp_path: Path) -> None:
+    source = tmp_path / "photo.aaa"
+    source.write_bytes(b"payload")
+    target = tmp_path / "photo.zzz"
+    result = Engine(matrix).best_effort(source, target)
+    assert result.ok
+    assert result.best_effort
+    assert target.read_bytes() == b"payload"
+    assert any("Best-effort" in w for w in result.warnings)
+
+
+def test_best_effort_unknown_family_raises(matrix: Matrix, tmp_path: Path) -> None:
+    source = tmp_path / "data.qqq"
+    source.write_bytes(b"x")
+    with pytest.raises(ConversionNotFound):
+        Engine(matrix).best_effort(source, tmp_path / "data.zzz")
+
+
+def test_convert_allow_best_effort_falls_back(matrix: Matrix, tmp_path: Path) -> None:
+    source = tmp_path / "photo.aaa"
+    source.write_bytes(b"payload")
+    target = tmp_path / "photo.zzz"
+    result = Engine(matrix).convert(source, target, allow_best_effort=True)
+    assert result.ok
+    assert result.best_effort
+    assert target.read_bytes() == b"payload"
+
+
+def test_convert_without_best_effort_raises(matrix: Matrix, tmp_path: Path) -> None:
+    source = tmp_path / "photo.aaa"
+    source.write_bytes(b"x")
+    with pytest.raises(ConversionNotFound):
+        Engine(matrix).convert(source, tmp_path / "photo.zzz")

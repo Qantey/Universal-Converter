@@ -5,11 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
+import subprocess
 import sys
 from pathlib import Path
 
 from uc import __version__
-from uc.engine import Engine, Runner
+from uc.engine import MODES, ConversionResult, Engine, Runner
 from uc.errors import InputNotFound, UCError
 from uc.matrix import Matrix, load_default_matrix, load_matrix, normalize_ext
 
@@ -23,24 +25,73 @@ def _load_matrix(args: argparse.Namespace) -> Matrix:
     return load_default_matrix()
 
 
+def _print_warnings(result: ConversionResult) -> None:
+    for warning in result.warnings:
+        print(f"warning: {warning}")
+
+
 def cmd_convert(args: argparse.Namespace, runner: Runner | None) -> int:
     engine = Engine(_load_matrix(args), runner=runner)
     source = Path(args.input)
     target = Path(args.output)
     if not source.exists():
         raise InputNotFound(f"input file not found: {source}")
-    result = engine.convert(source, target, dry_run=args.dry_run)
+    result = engine.convert(
+        source, target, mode=args.mode, dry_run=args.dry_run, allow_best_effort=args.best_effort
+    )
     if args.json:
         print(json.dumps(result.to_dict(), ensure_ascii=False))
     elif args.dry_run:
         print("Would run:", " ".join(result.command or []))
+        _print_warnings(result)
     else:
         print(
             f"Converted {source} -> {target} "
             f"({result.source_ext} -> {result.target_ext} "
-            f"via {result.backend}, {result.duration_ms} ms)"
+            f"via {result.backend}, mode {result.mode}, {result.duration_ms} ms)"
         )
+        _print_warnings(result)
     return 0
+
+
+def cmd_install(args: argparse.Namespace, runner: Runner | None) -> int:
+    matrix = _load_matrix(args)
+    name = normalize_ext(args.backend).replace(".", "")
+    backend = matrix.backends.get(name)
+    if backend is None:
+        known = ", ".join(sorted(matrix.backends))
+        raise UCError(f"Unknown backend '{args.backend}'. Known backends: {known}")
+    command = backend.install_command()
+    if command is None:
+        raise UCError(
+            f"No installer defined for backend '{backend.label}' on this platform. "
+            f"Install it manually: {backend.install}"
+        )
+    print(f"Running: {command}")
+    print("(installing a backend requires an internet connection)")
+    completed = subprocess.run(shlex.split(command))
+    if completed.returncode != 0:
+        print(
+            f"error: installer exited with code {completed.returncode}. "
+            f"On Linux you may need sudo: {command}",
+            file=sys.stderr,
+        )
+        return completed.returncode
+    print(f"Installed {backend.label}. Verify with: uc tools")
+    return 0
+
+
+def cmd_gui(args: argparse.Namespace, runner: Runner | None) -> int:
+    try:
+        from uc.gui import run_gui
+    except ImportError as exc:
+        print(
+            f"error: the GUI requires tkinter, which is unavailable here ({exc}). "
+            "On Debian/Ubuntu: sudo apt install python3-tk. Use the CLI instead.",
+            file=sys.stderr,
+        )
+        return 1
+    return run_gui()
 
 
 def cmd_list(args: argparse.Namespace, runner: Runner | None) -> int:
@@ -118,12 +169,35 @@ def build_parser() -> argparse.ArgumentParser:
     p_convert = sub.add_parser("convert", help="convert one file")
     p_convert.add_argument("input", help="source file path")
     p_convert.add_argument("output", help="target file path (extension selects the format)")
+    p_convert.add_argument(
+        "--mode",
+        choices=MODES,
+        default="speed",
+        help="conversion focus: 'speed' (fastest path, remux first) or "
+        "'lossless' (warn on lossy targets). Default: speed",
+    )
+    p_convert.add_argument(
+        "--best-effort",
+        action="store_true",
+        help="if no predefined conversion exists, attempt a generic one via the "
+        "source format's tool family (warns; results may be imperfect)",
+    )
     p_convert.add_argument("--matrix", help="path to a custom conversion matrix JSON file")
     p_convert.add_argument(
         "--dry-run", action="store_true", help="show the command without running it"
     )
     p_convert.add_argument("--json", action="store_true", help="machine-readable output")
     p_convert.set_defaults(func=cmd_convert)
+
+    p_install = sub.add_parser(
+        "install", help="install a missing conversion backend via the system package manager"
+    )
+    p_install.add_argument("backend", help="backend name (see: uc tools)")
+    p_install.add_argument("--matrix", help="path to a custom conversion matrix JSON file")
+    p_install.set_defaults(func=cmd_install)
+
+    p_gui = sub.add_parser("gui", help="launch the graphical interface")
+    p_gui.set_defaults(func=cmd_gui)
 
     p_list = sub.add_parser("list", help="list available conversions")
     p_list.add_argument("--from", dest="from_ext", help="filter by source extension")

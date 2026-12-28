@@ -38,6 +38,17 @@ TEST_MATRIX_DATA: dict[str, object] = {
             "install": "n/a",
             "verify": {"args": ["--version"], "contains": "PYTHON-XYZ-ZZZ-NEVER-MATCHES"},
         },
+        "ffstyle": {
+            "label": "Test ffmpeg-style",
+            "binaries": [sys.executable],
+            "install": "n/a",
+            "speed_remux": ["--bogus-remux-option"],
+            "installer": {
+                "windows": "win-installer-cmd",
+                "macos": "mac-installer-cmd",
+                "linux": "linux-installer-cmd",
+            },
+        },
     },
     "conversions": [
         {
@@ -72,7 +83,38 @@ TEST_MATRIX_DATA: dict[str, object] = {
             "lossy": None,
             "note": "backend verify never matches python",
         },
+        {
+            "from": "iii",
+            "to": "jjj",
+            "backend": "ffstyle",
+            "args": ["-c", COPY_SCRIPT, "{input}", "{output}"],
+            "lossy": None,
+            "note": "speed mode tries the remux template first",
+        },
+        {
+            "from": "mmm",
+            "to": "nnn",
+            "backend": "copy",
+            "args": ["-c", COPY_SCRIPT, "{input}", "{output}"],
+            "lossy": True,
+            "note": "lossy target for lossless-mode warnings",
+        },
+        {
+            "from": "ooo",
+            "to": "ppp",
+            "backend": "ffstyle",
+            "args": ["-c", "copy", "{input}", "{output}"],
+            "lossy": None,
+            "note": "already a remux entry; speed mode must not retry",
+        },
     ],
+    "families": {
+        "testfam": {
+            "backend": "copy",
+            "args": ["-c", COPY_SCRIPT, "{input}", "{output}"],
+            "extensions": ["aaa"],
+        }
+    },
 }
 
 

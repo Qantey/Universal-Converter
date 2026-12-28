@@ -36,10 +36,13 @@ Windows/macOS/Linux x Python 3.11-3.13.
 
 ```
 src/uc/
-├── cli.py        argparse CLI: convert / list / tools / version; --json output
-├── engine.py     resolves (from,to) -> matrix entry -> backend -> command -> run
-├── matrix.py     loads/validates/queries conversions.json
-├── backends.py   Backend dataclass; finds binaries via shutil.which
+├── cli.py        argparse CLI: convert / list / tools / install / gui / version
+├── engine.py     resolves (from,to) -> matrix entry -> backend -> command -> run;
+│                 modes (speed/lossless), warnings, best_effort()
+├── gui.py        Tkinter GUI (dark grey + orange); thin view over the engine
+├── matrix.py     loads/validates/queries conversions.json (conversions + families)
+├── backends.py   Backend dataclass; portable tools dir -> PATH detection, verify,
+│                 per-platform install commands
 ├── errors.py     UCError hierarchy with exit codes (0-4)
 └── data/conversions.json   THE conversion matrix (edit this, usually not code)
 ```
@@ -52,6 +55,17 @@ src/uc/
 - Backends whose template contains `{outdir}` (LibreOffice) write
   `<outdir>/<input stem>.<target_ext>`; the engine moves it to the target
   path when stems differ. Keep that contract if you add similar backends.
+- Backend JSON fields: `binaries`, `label`, `install` (display string),
+  `verify` (identity check), `speed_remux` (fast-path template tried
+  first in speed mode), `installer` (per-OS package-manager commands for
+  `uc install` / GUI install button).
+- `families` in the JSON map extension groups to a generic best-effort
+  command; used when a (from,to) pair is missing from `conversions`.
+- Detection order: `UC_TOOLS_DIR` env -> `tools/` next to the app (or
+  executable when frozen) -> PATH. This is what makes offline bundles
+  possible; never reorder without a reason.
+- The GUI must stay a thin view: all logic (modes, warnings, best-effort)
+  belongs in engine/matrix so the CLI and GUI can never diverge.
 
 ## Conventions
 
@@ -83,6 +97,22 @@ src/uc/
   (`{"args": [...], "contains": "..."}`); a candidate binary is only
   accepted if running it prints the expected string. ImageMagick uses
   this to reject System32's convert.exe.
+- **GUI is optional**: `uc gui` needs tkinter (missing on some minimal
+  Linux installs). Never let a tkinter import failure break the CLI —
+  the import is lazy inside `cmd_gui`.
+- **Threading in the GUI**: all Tk widget updates happen on the main
+  thread via the log queue + `after()` polling. Worker threads only put
+  messages on the queue. Keep it that way.
+- **Speed mode remux**: the engine tries `speed_remux` first for speed
+  mode, then falls back to the matrix command. Entries that already
+  contain `-c copy` skip the remux attempt. Don't add `speed_remux` to
+  outdir-style backends (it is skipped for those anyway).
+- **Best-effort is warn-don't-block**: never raise on an unknown pair
+  inside the GUI flow without offering the family attempt; the product
+  requirement is that users are informed, not prevented.
+- **Offline first**: nothing in the app may touch the network except
+  `uc install` / the GUI install button, which must always confirm with
+  the user first.
 - **LibreOffice headless** fails if another LO instance holds the user
   profile lock; a unique `-env:UserInstallation` profile can be added to
   the args template if this becomes a problem.

@@ -4,8 +4,10 @@ Cross-platform file converter for **Windows, macOS and Linux**. Conversions
 are defined in a data-driven matrix (JSON), not hardcoded — adding support
 for a new format pair is usually a data edit, not a code change.
 
-**Status:** early scaffold (v0.1.0). The CLI works today; batch mode, a GUI
-and more backends are on the roadmap.
+**Status:** v0.2.0. Headless-first CLI plus an optional Tkinter GUI
+(dark grey + orange). Fully functional offline once the conversion tools
+are present; the only network use is an explicit, confirmed install of a
+missing backend.
 
 ![CI](https://github.com/Qantey/Universal-Converter/actions/workflows/ci.yml/badge.svg)
 
@@ -24,6 +26,67 @@ and more backends are on the roadmap.
 Run `uc tools` to see what is detected on your machine. Conversions whose
 backend is missing report a clear error with per-OS install hints.
 
+Backends are detected in this order: a portable `tools/` folder next to
+the app (or `UC_TOOLS_DIR`), then the system PATH. Drop the tool binaries
+into `tools/` and the app is **fully self-contained and offline** — no
+system install needed.
+
+## GUI
+
+```sh
+uc gui
+```
+
+A Tkinter window (dark grey + orange) with:
+
+- **Source** — browse a folder or add individual files; multi-select in the list
+- **Target location** — where converted files are written (defaults to next to sources)
+- **Target format** — dropdown of valid targets for the selected files; you can
+  also type any extension
+- **Focus** — *Speed* (tries lossless stream-copy remux first, fastest path) or
+  *Lossless* (warns when a target format is lossy)
+- **Backend tools** — auto-scanned on startup; missing backends offer an
+  *Install…* button (asks first; installation is the only step that uses
+  the internet)
+- **Log** — per-file results, warnings, and errors
+
+Unrecognized conversions (e.g. `jpg → xyz`) are **never silently blocked**:
+the GUI lists them and asks whether to attempt them best-effort via the
+source format's tool family. The CLI equivalent is `--best-effort`.
+
+Requires tkinter (bundled with Python on Windows/macOS; on Debian/Ubuntu:
+`sudo apt install python3-tk`). The CLI works without it.
+
+## Usage
+
+```sh
+uc convert photo.jpg photo.png          # convert a file
+uc convert video.mp4 audio.mp3          # extract/convert audio
+uc convert report.docx report.pdf       # office docs via LibreOffice
+uc convert notes.md notes.html          # documents via Pandoc
+
+uc convert a.mp4 a.mkv --mode speed     # fastest path (remux first) — default
+uc convert a.wav a.mp3 --mode lossless  # warns: mp3 target is lossy
+uc convert a.jpg a.webp --best-effort   # try even if not in the matrix
+uc convert a.jpg a.webp --dry-run       # show the command, don't run it
+uc convert a.jpg a.png --json           # machine-readable output
+uc list --from jpg                      # what can jpg become?
+uc list --to pdf --json                 # everything that can become pdf
+uc tools                                # which backends are installed
+uc install ffmpeg                       # install a missing backend (winget/brew/apt)
+```
+
+Modes:
+
+- **speed** — for FFmpeg conversions, a stream copy (`-c copy`, no re-encode)
+  is attempted first and the normal command is used as a fallback when the
+  codecs aren't copy-compatible. This is the fastest possible path.
+- **lossless** — avoids silent quality loss: lossy targets (mp3, jpg, …)
+  produce explicit warnings while still converting.
+
+Exit codes: `0` success, `1` conversion/input problem, `2` backend not
+installed, `3` conversion failed, `4` matrix error.
+
 ## Install
 
 From source (requires Python 3.10+):
@@ -37,24 +100,6 @@ python -m pip install .
 Or grab a prebuilt binary from the
 [Releases](https://github.com/Qantey/Universal-Converter/releases) page
 (Windows x64, macOS arm64, Linux x86_64 — built on `v*` tags).
-
-## Usage
-
-```sh
-uc convert photo.jpg photo.png          # convert a file
-uc convert video.mp4 audio.mp3          # extract/convert audio
-uc convert report.docx report.pdf       # office docs via LibreOffice
-uc convert notes.md notes.html          # documents via Pandoc
-
-uc convert a.jpg a.webp --dry-run       # show the command, don't run it
-uc convert a.jpg a.png --json           # machine-readable output
-uc list --from jpg                      # what can jpg become?
-uc list --to pdf --json                 # everything that can become pdf
-uc tools                                # which backends are installed
-```
-
-Exit codes: `0` success, `1` conversion/input problem, `2` backend not
-installed, `3` conversion failed, `4` matrix error.
 
 ## The conversion matrix
 
@@ -96,11 +141,11 @@ See [AGENTS.md](AGENTS.md) for architecture notes and conventions.
 
 ## Roadmap
 
-- Batch mode (convert a whole folder)
-- GUI ( Tkinter or web UI) — same engine underneath
+- CLI batch mode (convert a whole folder from the command line)
 - More backends: 7-Zip (archives), tesseract (OCR), ghostscript
 - Magic-byte format detection instead of extension-only
 - Per-conversion quality/codec presets
+- Bundled portable tool packs for a zero-install distribution
 
 ## License
 

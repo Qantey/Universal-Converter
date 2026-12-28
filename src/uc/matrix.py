@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib.resources
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,16 @@ class Conversion:
     note: str
 
 
+@dataclass(frozen=True)
+class Family:
+    """A group of related formats shareable via a generic best-effort command."""
+
+    name: str
+    backend_name: str
+    args: tuple[str, ...]
+    extensions: frozenset[str]
+
+
 def normalize_ext(value: str) -> str:
     """Strip leading dots and lowercase an extension."""
     return value.lstrip(".").strip().lower()
@@ -41,6 +51,8 @@ class Matrix:
     schema: int
     backends: dict[str, Backend]
     conversions: dict[tuple[str, str], Conversion]
+    families: dict[str, Family] = field(default_factory=dict)
+    ext_owner: dict[str, str] = field(default_factory=dict)
 
     def find(self, source_ext: str, target_ext: str) -> Conversion | None:
         return self.conversions.get((normalize_ext(source_ext), normalize_ext(target_ext)))
@@ -55,6 +67,10 @@ class Matrix:
 
     def all_conversions(self) -> list[Conversion]:
         return [self.conversions[key] for key in sorted(self.conversions)]
+
+    def family_for_extension(self, ext: str) -> Family | None:
+        name = self.ext_owner.get(normalize_ext(ext))
+        return self.families.get(name) if name else None
 
 
 def _parse_backend(name: str, data: Any) -> Backend:
@@ -81,6 +97,20 @@ def _parse_backend(name: str, data: Any) -> Backend:
             raise MatrixError(f"backend '{name}' verify needs a non-empty 'contains' string")
         verify_args = tuple(raw_args)
         verify_contains = contains
+    speed_remux_data = data.get("speed_remux", [])
+    if not isinstance(speed_remux_data, list) or not all(
+        isinstance(item, str) for item in speed_remux_data
+    ):
+        raise MatrixError(f"backend '{name}' 'speed_remux' must be a list of strings")
+    installers: dict[str, str] = {}
+    installer_data = data.get("installer", {})
+    if installer_data:
+        if not isinstance(installer_data, dict):
+            raise MatrixError(f"backend '{name}' 'installer' must be an object")
+        for platform, command in installer_data.items():
+            if not isinstance(platform, str) or not isinstance(command, str) or not command:
+                raise MatrixError(f"backend '{name}' installer entries must be non-empty strings")
+            installers[platform] = command
     return Backend(
         name=name,
         binaries=tuple(binaries),
@@ -88,6 +118,8 @@ def _parse_backend(name: str, data: Any) -> Backend:
         install=str(data.get("install", "")),
         verify_args=verify_args,
         verify_contains=verify_contains,
+        speed_remux=tuple(speed_remux_data),
+        installers=installers,
     )
 
 
@@ -132,6 +164,16 @@ def _build_matrix(data: Any, *, origin: str) -> Matrix:
     backends = {
         str(name): _parse_backend(str(name), payload) for name, payload in raw_backends.items()
     }
+    families = _parse_families(data.get("families", {}), backends, origin=origin)
+    ext_owner: dict[str, str] = {}
+    for family_name, family in families.items():
+        for ext in family.extensions:
+            if ext in ext_owner:
+                raise MatrixError(
+                    f"{origin}: extension '{ext}' belongs to both families "
+                    f"'{ext_owner[ext]}' and '{family_name}'"
+                )
+            ext_owner[ext] = family_name
     conversions: dict[tuple[str, str], Conversion] = {}
     for entry in raw_conversions:
         conversion = _parse_conversion(entry, backends)
@@ -139,7 +181,44 @@ def _build_matrix(data: Any, *, origin: str) -> Matrix:
         if key in conversions:
             raise MatrixError(f"{origin}: duplicate conversion {key[0]}->{key[1]}")
         conversions[key] = conversion
-    return Matrix(schema=schema, backends=backends, conversions=conversions)
+    return Matrix(
+        schema=schema,
+        backends=backends,
+        conversions=conversions,
+        families=families,
+        ext_owner=ext_owner,
+    )
+
+
+def _parse_families(data: Any, backends: dict[str, Backend], *, origin: str) -> dict[str, Family]:
+    if not data:
+        return {}
+    if not isinstance(data, dict):
+        raise MatrixError(f"{origin}: 'families' must be an object")
+    families: dict[str, Family] = {}
+    for name, payload in data.items():
+        if not isinstance(payload, dict):
+            raise MatrixError(f"{origin}: family '{name}' must be an object")
+        backend_name = payload.get("backend")
+        args = payload.get("args")
+        extensions = payload.get("extensions")
+        if not isinstance(backend_name, str) or backend_name not in backends:
+            raise MatrixError(f"{origin}: family '{name}' references unknown backend")
+        if not isinstance(args, list) or not all(isinstance(item, str) for item in args):
+            raise MatrixError(f"{origin}: family '{name}' needs an 'args' list of strings")
+        if (
+            not isinstance(extensions, list)
+            or not extensions
+            or not all(isinstance(item, str) and item for item in extensions)
+        ):
+            raise MatrixError(f"{origin}: family '{name}' needs a non-empty 'extensions' list")
+        families[str(name)] = Family(
+            name=str(name),
+            backend_name=backend_name,
+            args=tuple(args),
+            extensions=frozenset(normalize_ext(item) for item in extensions),
+        )
+    return families
 
 
 def load_matrix(path: Path) -> Matrix:
