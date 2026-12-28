@@ -12,6 +12,8 @@ Pandoc, …) are used when present and offered for install when missing. The
 only network use is an explicit, confirmed install.
 
 ![CI](https://github.com/Qantey/Universal-Converter/actions/workflows/ci.yml/badge.svg)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)
 
 ## How it works
 

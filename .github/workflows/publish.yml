@@ -1,9 +1,13 @@
 name: Publish to PyPI
 
-# One-time setup required (owner only):
-# 1. Create the project on pypi.org (name: universal-converter — check availability first).
-# 2. Under Manage -> Trusted Publishers, add this repository + workflow
+# Publishing is gated behind the repository variable PYPI_PUBLISH (off by
+# default) so release tags stay green until you are ready. To enable
+# (one-time, owner only):
+# 1. Create the project on pypi.org (name: universal-converter — check it is free).
+# 2. Under Manage -> Trusted Publishers, add this repo + workflow
 #    (pypi/publish.yml on Qantey/Universal-Converter) with environment "pypi".
+# 3. Repo settings -> Secrets and variables -> Actions -> Variables: add
+#    PYPI_PUBLISH = true.
 # Until then, tags build the distributions as artifacts but do not publish.
 
 on:
@@ -32,7 +36,7 @@ jobs:
   publish:
     name: Publish to PyPI (trusted publishing)
     needs: build
-    runs-on: ubuntu-latest
+    if: ${{ vars.PYPI_PUBLISH == 'true' }}
     environment: pypi
     permissions:
       id-token: write
