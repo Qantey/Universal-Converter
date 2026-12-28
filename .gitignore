@@ -14,10 +14,14 @@ venv/
 .ruff_cache/
 .coverage
 htmlcov/
+uc.spec
 
 # Local research notes & downloaded reference material — never push
 research/
 downloads/
+
+# Local test files for manual conversion testing — never push
+test-files/
 
 # OS / editor
 .DS_Store

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.resources
 import json
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -234,15 +235,25 @@ def load_matrix(path: Path) -> Matrix:
     return _build_matrix(data, origin=str(path))
 
 
+def _bundled_matrix_text() -> str:
+    """Read the bundled conversions.json, with a PyInstaller (_MEIPASS) fallback."""
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidate = Path(meipass) / "uc" / "data" / "conversions.json"
+        if candidate.is_file():
+            return candidate.read_text(encoding="utf-8")
+    return (
+        importlib.resources.files("uc")
+        .joinpath("data")
+        .joinpath("conversions.json")
+        .read_text(encoding="utf-8")
+    )
+
+
 def load_default_matrix() -> Matrix:
     """Load the matrix bundled with the package."""
     try:
-        text = (
-            importlib.resources.files("uc")
-            .joinpath("data")
-            .joinpath("conversions.json")
-            .read_text(encoding="utf-8")
-        )
+        text = _bundled_matrix_text()
     except OSError as exc:
         raise MatrixError(f"cannot read bundled matrix: {exc}") from exc
     try:
