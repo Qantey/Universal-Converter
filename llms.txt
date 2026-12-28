@@ -44,7 +44,7 @@ uc list [--from EXT] [--to EXT] [--json]
 uc tools [--json]
 uc capabilities            # always JSON
 uc install <backend>       # winget/brew/apt; asks nothing on CLI, GUI confirms
-uc gui
+uc gui                     # running 'uc' with no subcommand opens the GUI too
 uc mcp                     # MCP stdio server for AI agents
 uc version
 ```

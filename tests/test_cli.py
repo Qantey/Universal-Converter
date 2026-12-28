@@ -224,3 +224,26 @@ def test_convert_pillow_fallback_json(
     assert payload["ok"] is True
     assert payload["pillow"] is True
     assert payload["backend"] == "pillow"
+
+
+def test_no_subcommand_launches_gui(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Double-clicking the exe (no subcommand) must route to the GUI rather
+    # than erroring with a usage message.
+    monkeypatch.setattr("uc.cli.cmd_gui", lambda args, runner: 7)
+    assert main([]) == 7
+
+
+def test_parse_no_args_defaults_to_gui_func() -> None:
+    from uc.cli import build_parser, cmd_gui
+
+    args = build_parser().parse_args([])
+    assert args.command is None
+    assert args.func is cmd_gui
+
+
+def test_parse_subcommand_still_sets_its_func() -> None:
+    from uc.cli import build_parser, cmd_version
+
+    args = build_parser().parse_args(["version"])
+    assert args.command == "version"
+    assert args.func is cmd_version

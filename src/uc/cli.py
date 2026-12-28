@@ -183,7 +183,10 @@ def build_parser() -> argparse.ArgumentParser:
         description="Universal Converter — convert files using your installed tools.",
     )
     parser.add_argument("--version", action="version", version=f"universal-converter {__version__}")
-    sub = parser.add_subparsers(dest="command", required=True)
+    # No subcommand (e.g. double-clicking the frozen exe) launches the GUI;
+    # a given command's subparser overrides `func`.
+    parser.set_defaults(func=cmd_gui)
+    sub = parser.add_subparsers(dest="command", required=False)
 
     p_convert = sub.add_parser("convert", help="convert one file")
     p_convert.add_argument("input", help="source file path")

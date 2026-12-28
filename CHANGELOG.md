@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-28
+
+### Changed
+
+- Running `uc` with no subcommand (e.g. double-clicking the Windows exe)
+  now launches the GUI instead of printing a usage error and exiting. All
+  subcommands are unchanged; `uc gui` still opens the GUI explicitly.
+
 ## [0.6.0] - 2026-12-28
 
 ### Added
