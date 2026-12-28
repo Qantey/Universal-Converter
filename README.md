@@ -4,11 +4,12 @@ Cross-platform file converter for **Windows, macOS and Linux**. Conversions
 are defined in a data-driven matrix (JSON), not hardcoded — adding support
 for a new format pair is usually a data edit, not a code change.
 
-**Status:** v0.5.0. Headless-first CLI plus an optional Tkinter GUI
+**Status:** v0.6.0. Headless-first CLI plus an optional Tkinter GUI
 (dark grey + orange). Built-in converters handle common text/data/office
-jobs with **zero installs**; external tools (FFmpeg, ImageMagick, Pandoc,
-…) are used when present and offered for install when missing. The only
-network use is an explicit, confirmed install.
+jobs with **zero installs**, and Pillow (a core dependency) covers raster
+images (jpg/png/gif/webp/tiff/bmp/…); external tools (FFmpeg, ImageMagick,
+Pandoc, …) are used when present and offered for install when missing. The
+only network use is an explicit, confirmed install.
 
 ![CI](https://github.com/Qantey/Universal-Converter/actions/workflows/ci.yml/badge.svg)
 
@@ -24,8 +25,9 @@ network use is an explicit, confirmed install.
 | [LibreOffice](https://libreoffice.org) | office docs (docx, odt, xlsx, pptx) | `winget install TheDocumentFoundation.LibreOffice` / `brew install --cask libreoffice` / `apt install libreoffice` |
 | [Calibre](https://calibre-ebook.com) | e-books (epub, mobi) | `winget install Calibre.Calibre` / `brew install --cask calibre` / `apt install calibre` |
 
-Run `uc tools` to see what is detected on your machine. Conversions whose
-backend is missing report a clear error with per-OS install hints.
+Run `uc tools` to see what is detected on your machine. When a backend is
+missing, conversions fall back to the built-in converters below where
+possible; otherwise you get a clear error with per-OS install hints.
 
 Backends are detected in this order: a portable `tools/` folder next to
 the app (or `UC_TOOLS_DIR`), then the system PATH. Drop the tool binaries
@@ -34,12 +36,21 @@ system install needed.
 
 ### Built-in fallbacks (no tools required)
 
-Even with **nothing installed**, `uc` converts common jobs with built-in,
-pure-stdlib fallbacks: plain text (txt/md/html), data (csv/json/tsv/xml),
-basic office (xlsx→csv, docx→txt/md/html, pptx→txt, csv→xlsx, txt→docx)
-and png↔bmp. These run automatically when a backend is missing or a pair
-isn't in the matrix — slower than a dedicated tool, but something always
-works offline. `uc convert --no-native` forces the external-tool path.
+Even with **no external tools installed**, `uc` still converts common jobs
+via two built-in layers that run automatically when a backend is missing or
+a pair isn't in the matrix:
+
+- **stdlib converters** (`native.py`) — plain text (txt/md/html), data
+  (csv/json/tsv/xml), and basic office (xlsx→csv, docx→txt/md/html,
+  pptx→txt, csv→xlsx, txt→docx, png↔bmp).
+- **Pillow image converters** (`imaging.py`; Pillow is a core dependency) —
+  raster images convert between jpg/jpeg, png, gif, webp, tif/tiff, bmp,
+  ico, tga, ppm even without ImageMagick.
+
+These are slower than a dedicated tool but mean something always works
+offline. `uc convert --no-native` forces the external-tool path (disables
+both layers). svg/pdf/avif/heic and all video/audio still need ImageMagick
+or FFmpeg.
 
 ## GUI
 

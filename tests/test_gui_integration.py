@@ -146,15 +146,13 @@ def test_convert_success_writes_output_and_logs(app_and_root, tmp_path: Path) ->
     assert "in.bbb" in text
 
 
-def test_convert_backend_unavailable_logs_error(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # Real matrix + a fake .jpg: with ImageMagick missing this raises
-    # BackendUnavailable; with ImageMagick present a bogus jpg fails in the
-    # tool. Either way the GUI must log an error and produce no output.
-    # The install prompt must be faked: a real messagebox would block on a
-    # modal dialog when ImageMagick is missing (it has an installer and
-    # jpg->png is not covered by a built-in conversion).
+def test_convert_failing_image_logs_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Real matrix + a fake .jpg. jpg->png is covered by the built-in Pillow
+    # layer, so with ImageMagick missing the engine falls back to Pillow,
+    # which cannot decode the bogus file (ImagingError); with ImageMagick
+    # present the bogus jpg fails inside the tool (ConversionFailed). Either
+    # way the GUI must log an error and produce no output. The messagebox is
+    # faked defensively so no real modal dialog can ever block the test.
     fake_box = _FakeMessageBox(answer=False)
     monkeypatch.setattr("uc.gui.messagebox", fake_box)
     root = _make_root()
@@ -168,12 +166,11 @@ def test_convert_backend_unavailable_logs_error(
         app.target_dir.set(str(out_dir))
         app._convert_clicked()
         text = _settle(app, root, "Batch finished")
-        # Deterministic whether ImageMagick is missing (BackendUnavailable)
-        # or present-but-fails-on-a-bogus-jpg (ConversionFailed): the batch
-        # must report a failure and produce no output.
+        # Whichever path failed (built-in Pillow or the external tool), the
+        # batch must report a failure, produce no output, and log the error.
         assert "1 failed" in text
-        assert "Backend 'ImageMagick' is not available" in text or "Conversion failed" in text
         assert not (out_dir / "photo.png").exists()
+        assert "image conversion failed" in text or "Conversion failed" in text
     finally:
         root.destroy()
 
@@ -374,5 +371,43 @@ def test_native_covered_pair_does_not_prompt_install(app_and_root, tmp_path: Pat
         # file converts either way.
         text = _settle(app, root, "Batch finished")
         assert "1 converted" in text
+    finally:
+        uc.gui.messagebox = original  # type: ignore[assignment]
+
+
+def test_pillow_covered_pair_does_not_prompt_install(
+    app_and_root, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # jpg->png is covered by the built-in Pillow layer, so even with
+    # ImageMagick forced missing the GUI must NOT offer to install it, and the
+    # conversion must run through Pillow.
+    from PIL import Image
+
+    from uc.engine import Engine
+    from uc.matrix import load_default_matrix
+
+    app, root = app_and_root
+    app.matrix = load_default_matrix()
+    app.engine = Engine(app.matrix)
+    monkeypatch.setattr("uc.backends.shutil.which", lambda *_a, **_k: None)
+    fake_box = _FakeMessageBox(answer=False)
+    import uc.gui
+
+    original = uc.gui.messagebox
+    uc.gui.messagebox = fake_box  # type: ignore[assignment]
+    try:
+        source = tmp_path / "photo.jpg"
+        Image.new("RGB", (8, 8), (10, 200, 30)).save(source)
+        out_dir = tmp_path / "out"
+        _drop(app, source)
+        app.target_ext.set("png")
+        app.target_dir.set(str(out_dir))
+        app._convert_clicked()
+        root.update()
+        prompts = [call for call in fake_box.calls if "Install" in call[0]]
+        assert not prompts, "Pillow-covered pair must not prompt to install ImageMagick"
+        text = _settle(app, root, "Batch finished")
+        assert "1 converted" in text
+        assert "pillow" in text
     finally:
         uc.gui.messagebox = original  # type: ignore[assignment]

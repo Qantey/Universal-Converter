@@ -205,3 +205,22 @@ def test_convert_no_native_cli(
     assert code == 2
     payload = json.loads(capsys.readouterr().out)
     assert payload["ok"] is False
+
+
+def test_convert_pillow_fallback_json(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No --matrix: uses the bundled matrix. ImageMagick is forced missing, so
+    # a real jpg -> png conversion routes to the built-in Pillow layer.
+    from PIL import Image
+
+    monkeypatch.setattr("uc.backends.shutil.which", lambda *_a, **_k: None)
+    source = tmp_path / "p.jpg"
+    Image.new("RGB", (8, 8), (10, 200, 30)).save(source)
+    target = tmp_path / "p.png"
+    code = main(["convert", "--json", str(source), str(target)])
+    assert code == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["pillow"] is True
+    assert payload["backend"] == "pillow"

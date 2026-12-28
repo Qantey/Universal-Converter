@@ -266,3 +266,51 @@ def test_best_effort_backend_missing_falls_back_to_native(
     assert result.ok
     assert result.native
     assert target.read_bytes() == b"native"
+
+
+def _patch_imaging(monkeypatch: pytest.MonkeyPatch, payload: bytes = b"pillow") -> None:
+    monkeypatch.setattr("uc.imaging.has", lambda source_ext, target_ext: True)
+
+    def fake_convert(source: Path, target: Path, source_ext: str, target_ext: str) -> None:
+        target.write_bytes(payload)
+
+    monkeypatch.setattr("uc.imaging.imaging_convert", fake_convert)
+
+
+def test_backend_missing_falls_back_to_pillow(
+    matrix: Matrix, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_imaging(monkeypatch)
+    source = tmp_path / "a.ggg"
+    source.write_bytes(b"x")
+    target = tmp_path / "a.hhh"
+    result = Engine(matrix).convert(source, target)
+    assert result.ok
+    assert result.pillow
+    assert result.backend == "pillow"
+    assert target.read_bytes() == b"pillow"
+    assert any("not installed" in warning for warning in result.warnings)
+    assert any("Pillow" in warning for warning in result.warnings)
+
+
+def test_matrix_miss_uses_pillow(
+    matrix: Matrix, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_imaging(monkeypatch)
+    source = tmp_path / "a.aaa"
+    source.write_bytes(b"x")
+    target = tmp_path / "a.zzz"
+    result = Engine(matrix).convert(source, target)
+    assert result.ok
+    assert result.pillow
+    assert target.read_bytes() == b"pillow"
+
+
+def test_allow_native_false_skips_pillow(
+    matrix: Matrix, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _patch_imaging(monkeypatch)
+    source = tmp_path / "a.ggg"
+    source.write_bytes(b"x")
+    with pytest.raises(BackendUnavailable):
+        Engine(matrix).convert(source, tmp_path / "a.hhh", allow_native=False)

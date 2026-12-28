@@ -4,11 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "universal-converter"
-version = "0.5.0"
+version = "0.6.0"
 description = "Cross-platform file converter driven by a data-defined conversion matrix"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
+dependencies = ["pillow>=10"]
 authors = [{ name = "Qantey" }]
 keywords = ["converter", "file-conversion", "ffmpeg", "imagemagick", "cross-platform"]
 classifiers = [
@@ -58,6 +59,10 @@ files = ["src"]
 
 [[tool.mypy.overrides]]
 module = ["tkinterdnd2.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["PIL.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

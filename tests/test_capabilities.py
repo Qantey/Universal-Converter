@@ -41,3 +41,12 @@ def test_cli_capabilities_json(matrix_path, capsys) -> None:
 
     payload = json.loads(capsys.readouterr().out)
     assert payload["app"] == "universal-converter"
+
+
+def test_imaging_section() -> None:
+    from uc import imaging
+
+    payload = build_capabilities(load_default_matrix())
+    assert payload["imaging"]["engine"] == "Pillow"
+    assert payload["imaging"]["extensions"] == imaging.supported_extensions()
+    assert {"jpg", "png", "webp"} <= set(payload["imaging"]["extensions"])

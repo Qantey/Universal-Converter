@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from uc import __version__, native
+from uc import __version__, imaging, native
 from uc.engine import MODES
 from uc.matrix import Matrix
 
@@ -58,6 +58,16 @@ def build_capabilities(matrix: Matrix) -> dict[str, Any]:
                 "Built-in zero-dependency fallback conversions; used "
                 "automatically (with a warning) when the dedicated backend "
                 "is missing or a pair is not in the matrix."
+            ),
+        },
+        "imaging": {
+            "engine": "Pillow",
+            "extensions": imaging.supported_extensions(),
+            "note": (
+                "Built-in image fallbacks via Pillow (a core dependency); used "
+                "automatically when ImageMagick is missing or a pair is not in "
+                "the matrix. Covers raster formats (jpg/png/gif/webp/tiff/bmp/"
+                "ico/tga/ppm); svg/pdf/avif/heic/jp2 still need ImageMagick."
             ),
         },
         "families": {

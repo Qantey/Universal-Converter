@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
+### Added
+
+- **Pillow is now a core dependency**, powering a built-in image fallback
+  layer (`src/uc/imaging.py`). Raster images convert between jpg/jpeg, png,
+  gif, webp, tif/tiff, bmp, ico, tga and ppm with no external tools — used
+  automatically when ImageMagick is missing or a pair is not in the matrix.
+- The engine reports `backend: "pillow"` and a new `pillow: true` field in
+  `--json` / MCP results when the built-in image layer ran, with a warning.
+- `uc capabilities` gains an `imaging` section (engine, supported
+  extensions, note).
+- GUI: batches whose only missing tool is covered by Pillow no longer offer
+  to install it; results are tagged ", built-in" like native fallbacks.
+
+### Changed
+
+- `uc convert --no-native` now disables both built-in fallback layers
+  (stdlib `native` and Pillow `imaging`), forcing the external-tool path.
+- Runtime is no longer "stdlib only": Pillow is required. svg/pdf/avif/heic
+  and all video/audio still need ImageMagick / FFmpeg (install prompted).
+
 ## [0.5.0] - 2026-12-28
 
 ### Added

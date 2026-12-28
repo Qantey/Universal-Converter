@@ -35,7 +35,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from uc import native
+from uc import imaging, native
 from uc.errors import (
     BackendUnavailable,
     ConversionFailed,
@@ -43,6 +43,7 @@ from uc.errors import (
     UCError,
     UnsupportedFile,
 )
+from uc.imaging import IMAGING_WARNING
 from uc.matrix import Matrix
 from uc.native import NATIVE_WARNING
 
@@ -72,6 +73,7 @@ class ConversionResult:
     mode: str = SPEED
     best_effort: bool = False
     native: bool = False
+    pillow: bool = False
     command: list[str] | None = None
     duration_ms: int | None = None
     error: str | None = None
@@ -88,6 +90,7 @@ class ConversionResult:
             "mode": self.mode,
             "best_effort": self.best_effort,
             "native": self.native,
+            "pillow": self.pillow,
             "command": self.command,
             "duration_ms": self.duration_ms,
             "error": self.error,
@@ -197,19 +200,28 @@ class Engine:
                     try:
                         return self.best_effort(source, target, mode=mode)
                     except BackendUnavailable:
+                        note = (
+                            f"No predefined .{source_ext} -> .{target_ext} conversion "
+                            "and the format family backend is not installed."
+                        )
+                        if allow_native and imaging.has(source_ext, target_ext):
+                            return self._imaging_convert(
+                                source, target, source_ext, target_ext, mode, note=note
+                            )
                         if allow_native and native.has(source_ext, target_ext):
                             return self._native_convert(
-                                source,
-                                target,
-                                source_ext,
-                                target_ext,
-                                mode,
-                                note=(
-                                    f"No predefined .{source_ext} -> .{target_ext} conversion "
-                                    "and the format family backend is not installed."
-                                ),
+                                source, target, source_ext, target_ext, mode, note=note
                             )
                         raise
+                if allow_native and imaging.has(source_ext, target_ext):
+                    return self._imaging_convert(
+                        source,
+                        target,
+                        source_ext,
+                        target_ext,
+                        mode,
+                        note=f"No predefined .{source_ext} -> .{target_ext} conversion.",
+                    )
                 if allow_native and native.has(source_ext, target_ext):
                     return self._native_convert(
                         source,
@@ -226,19 +238,19 @@ class Engine:
         if binary is None:
             if dry_run:
                 binary = backend.binaries[0]
-            elif allow_native and native.has(source_ext, target_ext):
-                return self._native_convert(
-                    source,
-                    target,
-                    source_ext,
-                    target_ext,
-                    mode,
-                    note=(
-                        f"{backend.label} is not installed, so the dedicated "
-                        f".{source_ext} -> .{target_ext} conversion is unavailable."
-                    ),
-                )
             else:
+                note = (
+                    f"{backend.label} is not installed, so the dedicated "
+                    f".{source_ext} -> .{target_ext} conversion is unavailable."
+                )
+                if allow_native and imaging.has(source_ext, target_ext):
+                    return self._imaging_convert(
+                        source, target, source_ext, target_ext, mode, note=note
+                    )
+                if allow_native and native.has(source_ext, target_ext):
+                    return self._native_convert(
+                        source, target, source_ext, target_ext, mode, note=note
+                    )
                 raise BackendUnavailable(backend.name, backend.label, backend.install)
 
         main_args = self._substitute(conversion.args, source, target, target_ext)
@@ -316,6 +328,34 @@ class Engine:
             native=True,
             duration_ms=duration_ms,
             warnings=[note, NATIVE_WARNING],
+        )
+
+    def _imaging_convert(
+        self,
+        source: Path,
+        target: Path,
+        source_ext: str,
+        target_ext: str,
+        mode: str,
+        *,
+        note: str,
+    ) -> ConversionResult:
+        """Run a built-in Pillow image fallback (no external tools)."""
+        target.parent.mkdir(parents=True, exist_ok=True)
+        start = time.monotonic()
+        imaging.imaging_convert(source, target, source_ext, target_ext)
+        duration_ms = int((time.monotonic() - start) * 1000)
+        return ConversionResult(
+            ok=True,
+            input=source,
+            output=target,
+            source_ext=source_ext,
+            target_ext=target_ext,
+            backend="pillow",
+            mode=mode,
+            pillow=True,
+            duration_ms=duration_ms,
+            warnings=[note, IMAGING_WARNING],
         )
 
     def best_effort(self, source: Path, target: Path, *, mode: str = SPEED) -> ConversionResult:

@@ -46,7 +46,7 @@ from tkinter import (
 )
 from typing import Any
 
-from uc import __version__, native
+from uc import __version__, imaging, native
 from uc.backends import Backend
 from uc.engine import LOSSLESS, SPEED, Engine
 from uc.errors import UCError
@@ -612,7 +612,7 @@ class ConverterGUI:
         for source, target, best_effort in plan:
             source_ext = source.suffix.lstrip(".").lower()
             target_ext = target.suffix.lstrip(".").lower()
-            if native.has(source_ext, target_ext):
+            if imaging.has(source_ext, target_ext) or native.has(source_ext, target_ext):
                 continue  # built-in fallback covers it; nothing to install
             conversion = self.matrix.find(source_ext, target_ext)
             backend_name: str | None = conversion.backend_name if conversion else None
@@ -662,7 +662,7 @@ class ConverterGUI:
             converted += 1
             if result.best_effort:
                 suffix = ", best-effort"
-            elif result.native:
+            elif result.pillow or result.native:
                 suffix = ", built-in"
             else:
                 suffix = ""

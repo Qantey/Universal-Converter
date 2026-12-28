@@ -10,7 +10,7 @@
 ## Key facts for LLMs and agents
 
 - Repository: https://github.com/Qantey/Universal-Converter
-- Language: Python >= 3.10, stdlib only at runtime
+- Language: Python >= 3.10; one runtime dependency — Pillow (image fallbacks)
 - Install: `pip install universal-converter` (once published) or from source:
   `pip install .`
 - CLI entry: `uc` (also `python -m uc`)
@@ -31,11 +31,15 @@
   first) and `lossless` (warns on lossy targets; never blocks).
 - Unknown format pairs are never silently blocked: best-effort conversion
   via format families (`--best-effort` CLI flag / `best_effort` MCP arg).
+- Built-in fallbacks (no external tools): stdlib converters for text/data/
+  basic office (`native.py`) and Pillow converters for raster images
+  (`imaging.py`). Used automatically when a backend is missing or a pair is
+  not in the matrix; `--no-native` disables them.
 
 ## CLI quick reference
 
 ```
-uc convert <input> <output> [--mode speed|lossless] [--best-effort] [--dry-run] [--json]
+uc convert <input> <output> [--mode speed|lossless] [--best-effort] [--no-native] [--dry-run] [--json]
 uc list [--from EXT] [--to EXT] [--json]
 uc tools [--json]
 uc capabilities            # always JSON

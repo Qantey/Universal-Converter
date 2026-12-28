@@ -15,9 +15,11 @@ Scope (pure stdlib, "basic but works"):
            csv -> xlsx (minimal writer), txt -> docx (minimal writer)
 - image:   png <-> bmp (8-bit, non-interlaced PNG; 24/32-bit BMP)
 
-Not covered natively by design: video, lossy/complex audio codecs,
-JPEG, HEIC, AVIF, SVG, PDF — these need real codec libraries, so the
-app prompts to install the dedicated backend instead.
+Not covered by native.py (stdlib-only): video, lossy/complex audio
+codecs, and most images beyond png/bmp. Those are handled elsewhere:
+:mod:`uc.imaging` (Pillow, a core dependency) covers jpg/gif/webp/tiff/
+bmp/ico/tga/ppm; HEIC/AVIF/SVG/PDF and all video/audio still need the
+dedicated backend (ImageMagick / FFmpeg), so the app prompts to install it.
 """
 
 from __future__ import annotations
