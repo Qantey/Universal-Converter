@@ -37,6 +37,7 @@ jobs:
     name: Publish to PyPI (trusted publishing)
     needs: build
     if: ${{ vars.PYPI_PUBLISH == 'true' }}
+    runs-on: ubuntu-latest
     environment: pypi
     permissions:
       id-token: write
