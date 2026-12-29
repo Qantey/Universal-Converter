@@ -4,7 +4,7 @@ Cross-platform file converter for **Windows, macOS and Linux**. Conversions
 are defined in a data-driven matrix (JSON), not hardcoded — adding support
 for a new format pair is usually a data edit, not a code change.
 
-**Status:** v1.0.0. Headless-first CLI plus an optional Tkinter GUI
+**Status:** v1.1.0. Headless-first CLI plus an optional Tkinter GUI
 (dark grey + orange). Built-in converters handle common text/data/office
 jobs with **zero installs**, and Pillow (a core dependency) covers raster
 images (jpg/png/gif/webp/tiff/bmp/…); external tools (FFmpeg, ImageMagick,
@@ -29,7 +29,9 @@ only network use is an explicit, confirmed install.
 
 Run `uc tools` to see what is detected on your machine. When a backend is
 missing, conversions fall back to the built-in converters below where
-possible; otherwise you get a clear error with per-OS install hints.
+possible; otherwise `uc convert` offers to install the tool right away (it
+asks first), and declining leaves you with a clear error and per-OS install
+hints.
 
 Backends are detected in this order: a portable `tools/` folder next to
 the app (or `UC_TOOLS_DIR`), then the system PATH. Drop the tool binaries
@@ -107,7 +109,16 @@ uc list --from jpg                      # what can jpg become?
 uc list --to pdf --json                 # everything that can become pdf
 uc tools                                # which backends are installed
 uc install ffmpeg                       # install a missing backend (winget/brew/apt)
+uc convert a.mkv a.mp4 -y               # if a tool is missing: install it without asking
+uc convert a.mkv a.mp4 --no-install     # never offer to install; fail with a hint
 ```
+
+When a conversion needs a tool that isn't installed and no built-in
+fallback covers it, `uc convert` offers to install it first and then
+retries — the prompt goes to stderr, so `--json` output stays clean.
+`-y/--yes` skips the prompt (scripts, agents); `--no-install` disables the
+offer entirely. In non-interactive contexts (pipes, CI) nothing is ever
+installed automatically.
 
 Modes:
 
@@ -153,8 +164,10 @@ can extend the app by editing data instead of code.
 `.kilo/command/` ships agent workflows (`add-conversion`, `verify`).
 
 Note: installing a missing backend is deliberately *not* an MCP tool —
-it requires human confirmation outside the agent loop (`uc install` or
-the GUI button, which always asks first).
+it requires human confirmation outside the agent loop. `uc install` and
+the GUI button always ask first; `uc convert` offers an install with a
+y/N prompt (`-y` auto-confirms, `--no-install` disables the offer), but
+the MCP `convert` tool never installs anything.
 
 ## Install
 

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
+### Added
+
+- `uc convert` now offers to install a missing backend on the spot when no
+  built-in fallback covers the conversion: it asks first (`y/N` prompt on
+  stderr, so `--json` stdout stays machine-readable), runs the system
+  package-manager installer, and retries the conversion. New flags:
+  `-y/--yes` (auto-confirm, for scripts and non-interactive use) and
+  `--no-install` (never offer; fail with the usual error). Non-interactive
+  runs (pipes, agents, frozen exes without a console) are never prompted —
+  they exit 2 with the install hint, plus a note about `--yes`. If the
+  installer succeeds but the tool is still not visible (PATH updates need a
+  new terminal), the error explains how to proceed.
+
 ## [1.0.0] - 2026-12-28
 
 ### Changed

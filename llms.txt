@@ -35,11 +35,15 @@
   basic office (`native.py`) and Pillow converters for raster images
   (`imaging.py`). Used automatically when a backend is missing or a pair is
   not in the matrix; `--no-native` disables them.
+- Missing-backend installs are never automatic for agents: `uc convert`
+  offers an install with a y/N prompt (stderr; `-y` auto-confirms,
+  `--no-install` disables the offer; non-interactive runs just fail with
+  exit 2). The MCP `convert` tool never installs anything.
 
 ## CLI quick reference
 
 ```
-uc convert <input> <output> [--mode speed|lossless] [--best-effort] [--no-native] [--dry-run] [--json]
+uc convert <input> <output> [--mode speed|lossless] [--best-effort] [--no-native] [-y] [--no-install] [--dry-run] [--json]
 uc list [--from EXT] [--to EXT] [--json]
 uc tools [--json]
 uc capabilities            # always JSON

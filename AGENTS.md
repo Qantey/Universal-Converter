@@ -133,8 +133,11 @@ as a coding agent on this repo.
   inside the GUI flow without offering the family attempt; the product
   requirement is that users are informed, not prevented.
 - **Offline first**: nothing in the app may touch the network except
-  `uc install` / the GUI install button, which must always confirm with
-  the user first.
+  `uc install`, the GUI install button, and `uc convert`'s offered
+  auto-install — all must confirm with the user first (`-y/--yes`
+  auto-confirms the convert prompt; `--no-install` disables it;
+  non-interactive runs never install). The MCP `convert` tool never
+  installs anything.
 - **LibreOffice headless** fails if another LO instance holds the user
   profile lock; a unique `-env:UserInstallation` profile can be added to
   the args template if this becomes a problem.
