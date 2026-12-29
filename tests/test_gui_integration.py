@@ -2,12 +2,16 @@
 
 These drive the actual widget code: simulated drag & drop events, simulated
 Convert-button clicks, and faked message boxes for the dialog flows. They
-require a display; on headless machines (including CI runners) they skip
-automatically.
+require a display; on headless machines (including Linux CI runners) they
+skip automatically. On GitHub's macOS runners — which are headless, and
+where ``tk.Tk()`` blocks forever instead of raising — the whole module is
+skipped; the same tests run on Windows CI and on any machine with a display.
 """
 
 from __future__ import annotations
 
+import os
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -18,6 +22,14 @@ tk = pytest.importorskip("tkinter")
 
 from uc.gui import ConverterGUI  # noqa: E402
 from uc.matrix import load_default_matrix, load_matrix  # noqa: E402
+
+if sys.platform == "darwin" and os.environ.get("GITHUB_ACTIONS"):
+    pytest.skip(
+        "GUI integration tests need a display; GitHub's macOS runners are "
+        "headless and tk.Tk() blocks there. Covered by Windows CI and local "
+        "runs on machines with a display.",
+        allow_module_level=True,
+    )
 
 
 class _FakeDropEvent:
