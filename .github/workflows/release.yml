@@ -16,14 +16,17 @@ jobs:
         include:
           - os: ubuntu-latest
             artifact: uc-linux-x86_64
+            binname: uc-linux-x86_64
             adddata: "src/uc/data:uc/data"
             assetsdata: "src/uc/assets:uc/assets"
           - os: macos-latest
             artifact: uc-macos-arm64
+            binname: uc-macos-arm64
             adddata: "src/uc/data:uc/data"
             assetsdata: "src/uc/assets:uc/assets"
           - os: windows-latest
             artifact: uc-windows-x86_64.exe
+            binname: uc-windows-x86_64
             adddata: "src/uc/data;uc/data"
             assetsdata: "src/uc/assets;uc/assets"
     steps:
@@ -35,7 +38,7 @@ jobs:
         run: python -m pip install pyinstaller tkinterdnd2 pillow
       - name: Build one-file binary
         run: >-
-          pyinstaller --onefile --name uc --paths src
+          pyinstaller --onefile --name ${{ matrix.binname }} --paths src
           --icon src/uc/assets/uc.ico
           --add-data "${{ matrix.adddata }}"
           --add-data "${{ matrix.assetsdata }}"
