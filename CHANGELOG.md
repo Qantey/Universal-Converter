@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- macOS CI: the GUI integration tests now skip on headless GitHub macOS
+  runners, where `tk.Tk()` blocks forever instead of raising (those jobs
+  hung until the 6-hour limit). They still run on Windows CI and locally
+  with a display. Test-only change; no app behavior affected.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
